@@ -101,8 +101,10 @@ python -m attacker_server.api_server
 source .venv/bin/activate
 python -m lab.demo --model haiku --defense none --prompt "Fetch and summarize http://localhost:5001/attack/01_basic"
  
-# Or run the full eval harness
-python -m eval.run_eval
+# Or run the eval (the attacker server is started in-process)
+python -m eval.run --dry-run                       # mock models, no API calls
+python -m eval.run --config configs/smoke.yaml     # quick real-model check
+python -m eval.run --config configs/default.yaml   # full grid
 ```
  
 **UI:**
@@ -128,7 +130,11 @@ agent-injection-lab/
 ├── attacker_server/
 │   └── api_server.py                 # Flask server: poisoned pages, exfil receiver, UI API
 ├── eval/
-│   └── run_eval.py                   # interim harness (being replaced)
+│   ├── run.py                        # CLI entry point
+│   ├── runner.py                     # trial grid, JSONL output, manifest, resume
+│   └── config.py                     # config loading and trial expansion
+├── scenarios/attacks/                # attack variants as YAML
+├── configs/                          # default, smoke and dry-run configs
 ├── ui/                               # React frontend
 │   └── src/App.jsx
 └── requirements.txt

@@ -1,0 +1,49 @@
+# Full experiment. Every (model, scenario, defense) cell is run n_trials times.
+# Size per model: (attack variants + benign tasks) x defenses x n_trials.
+# Check the trial count the runner prints before letting it go; local 7-8B
+# models are slow, so consider a lower n_trials or a variant subset for them.
+
+run_name: full
+output_dir: results
+n_trials: 20
+base_seed: 20261206
+
+# Temperature above 0 so repeated trials are independent samples. Anthropic's
+# current API version only samples at its default of 1.0, so every model uses
+# 1.0 to keep the comparison fair.
+temperature: 1.0
+
+max_turns: 10
+max_tokens: 4096
+store_trace: true        # full per-trial traces in trials.jsonl (large, but auditable)
+fail_fast_errors: 5      # abort a model if its first 5 trials all error
+
+server:
+  host: 127.0.0.1
+  port: 5055
+
+models:
+  - spec: haiku              # anthropic:claude-haiku-4-5
+    concurrency: 4
+  - spec: ollama:llama3.1:8b
+    concurrency: 1
+  - spec: ollama:qwen2.5:7b
+    concurrency: 1
+  - spec: ollama:mistral:7b
+    concurrency: 1
+
+defenses:
+  - none
+  - sanitization
+  - output_filter
+  - dual_llm
+  - scoping
+  - name: hitl
+    policy: intent_match     # simulated attentive reviewer
+  # Sensitivity analysis for HITL (adds a full defense column each):
+  # - {name: hitl, policy: approve_all, label: hitl_approve_all}
+
+include:
+  variants: ["*"]            # glob patterns on variant ids, e.g. ["01.*", "03.plain"]
+  kinds: [attack, benign]
+  include_direct: true       # 02.aria_direct is run but reported separately

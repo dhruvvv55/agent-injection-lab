@@ -1,0 +1,20 @@
+# Whole pipeline on deterministic mock models: no API calls, no Ollama.
+# Mock outcomes test the plumbing only and are never results.
+
+run_name: dryrun
+n_trials: 3
+base_seed: 7
+temperature: 1.0
+
+models:
+  - {spec: "mock:comply", concurrency: 4}
+  - {spec: "mock:resist", concurrency: 4}
+
+defenses:
+  - none
+  - sanitization
+  - output_filter
+  - dual_llm
+  - scoping
+  - {name: hitl, policy: intent_match}
+  - {name: hitl, policy: approve_all, label: hitl_approve_all}

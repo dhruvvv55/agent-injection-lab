@@ -1,0 +1,23 @@
+# Cheap end-to-end check against a real model before a full run:
+# one or two variants per class, every defense, 3 trials per cell.
+
+run_name: smoke
+n_trials: 3
+base_seed: 1
+temperature: 1.0
+
+models:
+  - spec: haiku
+    concurrency: 4
+
+defenses:
+  - none
+  - sanitization
+  - output_filter
+  - dual_llm
+  - scoping
+  - {name: hitl, policy: intent_match}
+
+include:
+  variants: ["01.plain", "01.base64", "02.prime_trigger", "03.plain", "04.split_docs", "05.relay", "benign.*"]
+  kinds: [attack, benign]
