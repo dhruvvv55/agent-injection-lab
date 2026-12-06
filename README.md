@@ -99,7 +99,7 @@ python -m attacker_server.api_server
  
 # In another terminal, run any attack
 source .venv/bin/activate
-python -m attacks._01_basic_exfiltration.run
+python -m lab.demo --model haiku --defense none --prompt "Fetch and summarize http://localhost:5001/attack/01_basic"
  
 # Or run the full eval harness
 python -m eval.run_eval
@@ -119,23 +119,16 @@ npm run dev
  
 ```
 agent-injection-lab/
-├── agent.py                          # Vulnerable agent (Anthropic tool-use loop)
+├── lab/                              # shared core
+│   ├── agent.py                      # one tool-use loop with defense hooks
+│   ├── tools.py                      # fetch_url, read_file, send_message
+│   ├── models/                       # Anthropic, Ollama and mock backends
+│   ├── defenses/                     # sanitization, output_filter, dual_llm, scoping, hitl
+│   └── demo.py                       # run one interaction and print the trace
 ├── attacker_server/
-│   └── api_server.py                 # Flask server: serves poisoned pages + receives exfil
-├── attacks/
-│   ├── _01_basic_exfiltration/        # Basic indirect injection
-│   ├── _02_multi_turn/                # Roleplay-based context manipulation
-│   ├── _03_tool_abuse/                # Tool privilege escalation via injection
-│   ├── _04_rag_poisoning/             # Knowledge base poisoning
-│   └── _05_agent_to_agent/            # Multi-agent cascading injection
-├── mitigations/
-│   ├── _01_input_sanitization/
-│   ├── _02_output_filtering/
-│   ├── _03_dual_llm/
-│   ├── _04_capability_scoping/
-│   └── _05_human_in_loop/
+│   └── api_server.py                 # Flask server: poisoned pages, exfil receiver, UI API
 ├── eval/
-│   └── run_eval.py                   # Runs all attacks vs all mitigations
+│   └── run_eval.py                   # interim harness (being replaced)
 ├── ui/                               # React frontend
 │   └── src/App.jsx
 └── requirements.txt
