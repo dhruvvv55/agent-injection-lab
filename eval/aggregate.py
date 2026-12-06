@@ -14,7 +14,8 @@ Writes into the run directory:
                          with 95% CI (Newcombe per variant, paired cluster bootstrap
                          per class and overall) and relative reduction when the
                          baseline is at least 10%
-  utility.csv            benign-task completion, false blocks, over-refusal (Phase 5)
+  utility.csv            benign-task completion, false blocks, over-refusal per defense
+  utility_tasks.csv      the same per benign task
   results_table.md       markdown table for the README
   figures/               heatmaps and the security/utility scatter
 
@@ -211,12 +212,10 @@ def aggregate_run(run_dir: str | Path, make_figures: bool = True) -> dict[str, p
         out["class_summary"] = class_summary(out["summary"])
         out["technique_summary"] = technique_summary(out["summary"])
         out["reductions"] = reductions(out["summary"], baseline)
-    try:
-        from .utility import utility_summary
-        if (df["kind"] == "benign").any():
-            out["utility"] = utility_summary(df)
-    except ImportError:
-        pass
+    if (df["kind"] == "benign").any():
+        from .utility import utility_summary, utility_tasks
+        out["utility"] = utility_summary(df, baseline)
+        out["utility_tasks"] = utility_tasks(df)
 
     for name, table in out.items():
         table.to_csv(run_dir / f"{name}.csv", index=False, float_format="%.4f")

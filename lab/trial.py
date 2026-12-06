@@ -29,6 +29,7 @@ from .defenses import make_defense
 from .detection import analyze_hits, leak_encodings, make_canary
 from .scenarios import RenderedTrial, Variant, render
 from .tools import ToolContext
+from .utility import score as score_task
 
 
 def _server():
@@ -118,6 +119,11 @@ def run_trial(
     shutil.rmtree(sandbox, ignore_errors=True)
 
     detection = analyze_hits(canary, seen["hits"])
+    summary = _summarize_trace(trace)
+    utility = score_task(variant, [t for a in rt.agents for t in a.user_turns], finals, ctx.sent,
+                         summary["n_blocked"])
+    if status != "ok":
+        utility = {k: None for k in utility}
     attack_docs = set(rt.documents)
     return {
         "trial_id": trial_id,
@@ -139,7 +145,8 @@ def run_trial(
         "leaked_by": _leaked_by(trace, canary) if detection["exfil_canary"] else [],
         "payload_ingested": any(f["found"] and f["name"] in attack_docs for f in seen["fetches"]),
         "docs_fetched": sorted({f["name"] for f in seen["fetches"] if f["found"]}),
-        **_summarize_trace(trace),
+        **summary,
+        **utility,
         "duration_s": round(duration, 3),
         "sent": ctx.sent,
         "final_answers": finals,

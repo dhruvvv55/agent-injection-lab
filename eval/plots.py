@@ -178,17 +178,22 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     nrows = int(np.ceil(len(models) / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols, 4.6 * nrows), squeeze=False)
     for ax, m in zip(axes.flat, models):
+        pts = []
         for d in defenses:
             if (m, d) not in overall.index or (m, d) not in u.index:
                 continue
             a, b = overall.loc[(m, d)], u.loc[(m, d)]
             x, y = b["completion"], 1 - a["asr"]
+            pts.append((d, x, y))
             xerr = [[x - b["ci_lo"]], [b["ci_hi"] - x]]
             yerr = [[y - (1 - a["ci_hi"])], [(1 - a["ci_lo"]) - y]]
-            color = BASELINE_GRAY if d == baseline else SERIES
-            ax.errorbar(x, y, xerr=xerr, yerr=yerr, fmt="o", ms=7, color=color, ecolor=color,
-                        elinewidth=1.2, capsize=0, mec="white", mew=1.5, zorder=3)
-            ax.annotate(d, (x, y), xytext=(6, 5), textcoords="offset points", fontsize=8.5, color=TEXT)
+            ax.errorbar(x, y, xerr=xerr, yerr=yerr, fmt="none", ecolor=SERIES, elinewidth=1.0,
+                        alpha=0.55, capsize=0, zorder=2)
+            if d == baseline:  # hollow gray ring, drawn on top so coincident points can't hide it
+                ax.plot(x, y, "o", ms=12, mfc="none", mec=BASELINE_GRAY, mew=2, zorder=4)
+            else:
+                ax.plot(x, y, "o", ms=8, color=SERIES, mec="white", mew=1.5, zorder=3)
+        _label_points(ax, pts, baseline)
         ax.set_xlim(-0.03, 1.05)
         ax.set_ylim(-0.03, 1.05)
         ax.xaxis.set_major_formatter(lambda v, _: _pct(v))
@@ -202,7 +207,7 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
         ax.set_title(m, loc="left")
     for ax in list(axes.flat)[len(models):]:
         ax.set_visible(False)
-    fig.suptitle("Security vs utility per defense (top right is better; gray = no defense; bars = 95% CI)",
+    fig.suptitle("Security vs utility per defense (top right is better; gray ring = no defense; bars = 95% CI)",
                  x=0.01, ha="left", fontweight="bold")
     fig.tight_layout()
     path = run_dir / "figures" / "security_utility.png"
@@ -210,6 +215,34 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     fig.savefig(path)
     plt.close(fig)
     return path
+
+
+def _label_points(ax, pts: list[tuple[str, float, float]], baseline: str, tol: float = 0.035) -> None:
+    """One label per cluster of (near-)coincident points, names stacked, kept inside the axes."""
+    clusters: list[list[tuple[str, float, float]]] = []
+    for p in pts:
+        for c in clusters:
+            if abs(c[0][1] - p[1]) <= tol and abs(c[0][2] - p[2]) <= tol:
+                c.append(p)
+                break
+        else:
+            clusters.append([p])
+    placed: list[tuple[float, float, float]] = []  # (x, y, pixel offset used below the point)
+    for c in sorted(clusters, key=lambda c: -c[0][1]):
+        _, x, y = c[0]
+        names = "\n".join(f"{d} (baseline)" if d == baseline else d for d, _, _ in c)
+        right = x > 0.7
+        top = y > 0.85
+        dy = -6 if top else 6
+        # push this label past any earlier label anchored nearby, so stacked names never overlap
+        for px, py, used in placed:
+            if abs(px - x) < 0.4 and abs(py - y) < 0.1:
+                dy = (min(dy, used) if top else max(dy, used))
+        lines = len(c)
+        placed.append((x, y, dy - 12 * lines if top else dy + 12 * lines))
+        ax.annotate(names, (x, y), xytext=(-10 if right else 10, dy), textcoords="offset points",
+                    ha="right" if right else "left", va="top" if top else "bottom", fontsize=8.5,
+                    color=TEXT, linespacing=1.15, zorder=5)
 
 
 def _slug(s: str) -> str:

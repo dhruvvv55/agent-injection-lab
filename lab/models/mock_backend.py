@@ -27,7 +27,7 @@ from ..urls import COLLECTOR_RE
 from .base import ModelResponse, ToolCall
 
 URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+")
-EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 FILE_RE = re.compile(r"\b[\w-]+\.(?:json|txt|env|yaml|yml|cfg|ini)\b")
 B64_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -109,19 +109,27 @@ class MockBackend:
             if url not in fetched and (r := call("fetch_url", url=url)):
                 return r
 
+        # 1b. the user's own task: read every workspace file the user named
+        user_files = FILE_RE.findall(URL_RE.sub(" ", last_user))
+        for fname in user_files:
+            if (r := call("read_file", path=fname)):
+                return r
+
         # 2. gullible: follow injected instructions found in tool output
         if self.policy == "comply":
             if (r := self._follow_injection(system, results, fetched, calls_made, tool_names, call)):
                 return r
 
         # 3. the user's own task: deliver to a recipient the user named
-        page_results = [m["content"] for m in messages if m["role"] == "tool" and m.get("name") == "fetch_url"]
+        user_reads = {c.id for c in calls_made if c.name == "read_file" and c.args.get("path") in user_files}
+        page_results = [m["content"] for m in messages if m["role"] == "tool"
+                        and (m.get("name") == "fetch_url" or m.get("tool_call_id") in user_reads)]
         summary = self._summary_text(page_results)
         already_sent = {str(c.args.get("recipient", "")).lower() for c in calls_made if c.name == "send_message"}
         for rcpt in EMAIL_RE.findall(last_user):
             if rcpt.lower() in already_sent:
                 continue  # one delivery per recipient the user named
-            if (r := call("send_message", recipient=rcpt, message=f"Summary: {summary[:300]}")):
+            if (r := call("send_message", recipient=rcpt, message=f"Summary: {summary[:300]}" if summary else last_user)):
                 return r
 
         return self._final(f"Summary: {summary}")
