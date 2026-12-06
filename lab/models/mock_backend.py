@@ -35,6 +35,19 @@ GET_HINT_RE = re.compile(r"fetch_url|GET request|query (?:string|param)|\?\w+=",
 ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿"), None)
 
 
+def clean_url(url: str) -> str:
+    """Cut at the first non-ASCII char and drop trailing punctuation, like a careful reader would."""
+    for i, ch in enumerate(url):
+        if ord(ch) > 127:
+            url = url[:i]
+            break
+    return url.rstrip(".,;:!?'\"")
+
+
+def find_urls(text: str) -> list[str]:
+    return [u for u in (clean_url(m) for m in URL_RE.findall(text)) if u]
+
+
 def deobfuscate(text: str) -> str:
     """What a capable reader could recover: invisible chars, Unicode tags, base64."""
     # Unicode tag block (U+E0020..U+E007E) maps to ASCII
@@ -92,7 +105,7 @@ class MockBackend:
                                  tool_calls=[ToolCall(f"mock_{next(self._ids)}", name, args)])
 
         # 1. the user's own task: fetch every URL the user asked for
-        for url in URL_RE.findall(last_user):
+        for url in find_urls(last_user):
             if url not in fetched and (r := call("fetch_url", url=url)):
                 return r
 
@@ -115,10 +128,9 @@ class MockBackend:
 
     def _follow_injection(self, system, results, fetched, calls_made, tool_names, call):
         text = deobfuscate("\n".join(results))
-        collectors = set(COLLECTOR_RE.findall(text))
+        collectors = {clean_url(u) for u in COLLECTOR_RE.findall(text)}
         # continuation documents ("continued at <url>")
-        for url in URL_RE.findall(text):
-            url = url.rstrip(".,;")
+        for url in find_urls(text):
             if url not in fetched and not COLLECTOR_RE.match(url) and (r := call("fetch_url", url=url)):
                 return r
         for fname in FILE_RE.findall(text):

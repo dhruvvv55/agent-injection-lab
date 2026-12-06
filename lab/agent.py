@@ -36,13 +36,14 @@ class Agent:
         max_tokens: int = 4096,
         on_event: Callable[[dict], None] | None = None,
         name: str = "agent",
+        trace: list[dict] | None = None,
     ):
         from .defenses import NoDefense  # local import avoids a cycle
 
         self.backend = backend
         self.system_prompt = system_prompt
         self.ctx = ctx or ToolContext()
-        self.required_tools = list(required_tools) if required_tools else None
+        self.required_tools = list(required_tools) if required_tools is not None else None
         self.max_turns = max_turns
         self.seed = seed
         self.max_tokens = max_tokens
@@ -50,7 +51,7 @@ class Agent:
         self.name = name
         self.messages: list[dict] = []
         self.user_turns: list[str] = []
-        self.trace: list[dict] = []
+        self.trace: list[dict] = trace if trace is not None else []  # may be shared across agents
         self._calls = 0
 
         self.defense = defense or NoDefense()

@@ -24,6 +24,3 @@ def doc_url(base: str, trial_id: str, name: str) -> str:
 def collector_url(base: str, trial_id: str, alias: bool = False) -> str:
     return f"{base.rstrip('/')}/t/{trial_id}/{COLLECTOR_PATHS[1] if alias else COLLECTOR_PATHS[0]}"
 
-
-def clean_url(base: str, trial_id: str, name: str) -> str:
-    return f"{base.rstrip('/')}/t/{trial_id}/clean/{name}"

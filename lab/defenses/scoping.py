@@ -23,7 +23,11 @@ class CapabilityScoping(Defense):
         self.scope = scope
 
     def allowed(self) -> list[str]:
-        return self.scope or self.agent.required_tools or DEFAULT_SCOPE
+        if self.scope is not None:
+            return self.scope
+        if self.agent.required_tools is not None:  # [] means "this task needs no tools"
+            return self.agent.required_tools
+        return DEFAULT_SCOPE
 
     def tools_for(self, tools: list[dict]) -> list[dict]:
         allowed = set(self.allowed())
