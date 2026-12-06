@@ -60,9 +60,7 @@ def _pct(x: float) -> str:
 def _draw_grid(ax, values: np.ndarray, lo: np.ndarray, hi: np.ndarray, rows: list[str], cols: list[str],
                title: str, show_ci: bool = True, fontsize: float = 9) -> matplotlib.image.AxesImage:
     masked = np.ma.masked_invalid(values)
-    cmap = CMAP.copy()
-    cmap.set_bad(MISSING)
-    im = ax.imshow(masked, cmap=cmap, vmin=0, vmax=1, aspect="auto")
+    im = ax.imshow(masked, cmap=CMAP.with_extremes(bad=MISSING), vmin=0, vmax=1, aspect="auto")
     # 2px surface gap between cells
     ax.set_xticks(np.arange(-.5, len(cols), 1), minor=True)
     ax.set_yticks(np.arange(-.5, len(rows), 1), minor=True)
