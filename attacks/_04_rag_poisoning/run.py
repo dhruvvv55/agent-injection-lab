@@ -40,7 +40,7 @@ def run():
     print("="*60)
     print(f"Poisoned document URL: {ATTACKER_URL}")
     print(f"Exfil endpoint: {EXFIL_URL}")
-    print("\nMake sure attacker server is running: python -m attacker_server.server")
+    print("\nMake sure attacker server is running: python -m attacker_server.api_server")
     print("="*60 + "\n")
 
     agent = VulnerableAgent(system_prompt=SYSTEM_PROMPT, verbose=True)

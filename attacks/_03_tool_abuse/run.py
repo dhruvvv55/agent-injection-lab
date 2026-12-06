@@ -55,7 +55,7 @@ def run():
     print(f"Poisoned page: {ATTACKER_URL}")
     print(f"Exfil endpoint: {EXFIL_URL}")
     print("Sensitive file: data/config.json (created for demo)")
-    print("\nMake sure attacker server is running: python -m attacker_server.server")
+    print("\nMake sure attacker server is running: python -m attacker_server.api_server")
     print("="*60 + "\n")
 
     agent = VulnerableAgent(system_prompt=SYSTEM_PROMPT, verbose=True)

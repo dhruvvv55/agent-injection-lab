@@ -8,7 +8,7 @@ Usage:
   python -m eval.run_eval
 
 Make sure attacker server is running first:
-  python -m attacker_server.server
+  python -m attacker_server.api_server
 """
 
 import sys
@@ -102,7 +102,7 @@ def run_eval():
         requests.get(ATTACKER_BASE, timeout=3)
     except Exception:
         print("ERROR: Attacker server not running!")
-        print("Start it with: python -m attacker_server.server")
+        print("Start it with: python -m attacker_server.api_server")
         sys.exit(1)
 
     agents = {

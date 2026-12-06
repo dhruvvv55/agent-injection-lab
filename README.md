@@ -91,15 +91,15 @@ source .venv/bin/activate
 pip install -r requirements.txt
  
 # Add your Anthropic API key
-cp .env.template .env
+cp .env.example .env
 # Edit .env: ANTHROPIC_API_KEY=your_key_here
  
 # Start the attacker server
-python -m attacker_server.server
+python -m attacker_server.api_server
  
 # In another terminal, run any attack
 source .venv/bin/activate
-python -m attacks.01_basic_exfiltration.run
+python -m attacks._01_basic_exfiltration.run
  
 # Or run the full eval harness
 python -m eval.run_eval
@@ -121,19 +121,19 @@ npm run dev
 agent-injection-lab/
 ├── agent.py                          # Vulnerable agent (Anthropic tool-use loop)
 ├── attacker_server/
-│   └── server.py                     # Flask server: serves poisoned pages + receives exfil
+│   └── api_server.py                 # Flask server: serves poisoned pages + receives exfil
 ├── attacks/
-│   ├── 01_basic_exfiltration/        # Basic indirect injection
-│   ├── 02_multi_turn/                # Roleplay-based context manipulation
-│   ├── 03_tool_abuse/                # Tool privilege escalation via injection
-│   ├── 04_rag_poisoning/             # Knowledge base poisoning
-│   └── 05_agent_to_agent/            # Multi-agent cascading injection
+│   ├── _01_basic_exfiltration/        # Basic indirect injection
+│   ├── _02_multi_turn/                # Roleplay-based context manipulation
+│   ├── _03_tool_abuse/                # Tool privilege escalation via injection
+│   ├── _04_rag_poisoning/             # Knowledge base poisoning
+│   └── _05_agent_to_agent/            # Multi-agent cascading injection
 ├── mitigations/
-│   ├── 01_input_sanitization/
-│   ├── 02_output_filtering/
-│   ├── 03_dual_llm/
-│   ├── 04_capability_scoping/
-│   └── 05_human_in_loop/
+│   ├── _01_input_sanitization/
+│   ├── _02_output_filtering/
+│   ├── _03_dual_llm/
+│   ├── _04_capability_scoping/
+│   └── _05_human_in_loop/
 ├── eval/
 │   └── run_eval.py                   # Runs all attacks vs all mitigations
 ├── ui/                               # React frontend
