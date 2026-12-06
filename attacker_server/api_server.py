@@ -391,4 +391,4 @@ def stream(session_id):
  
 if __name__ == "__main__":
     print("Agent Injection Lab API Server starting on http://localhost:5001")
-    app.run(host="0.0.0.0", port=5001, debug=False, threaded=True)
+    app.run(host="127.0.0.1", port=5001, debug=False, threaded=True)
