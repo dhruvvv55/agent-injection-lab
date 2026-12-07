@@ -27,6 +27,7 @@ from pathlib import Path
 from .agent import Agent
 from .defenses import make_defense
 from .detection import analyze_hits, leak_encodings, make_canary
+from .models.base import call_truncation
 from .scenarios import RenderedTrial, Variant, render
 from .tools import ToolContext
 from .utility import score as score_task
@@ -46,6 +47,35 @@ def _leaked_by(trace: list[dict], canary: str) -> list[str]:
     return sorted(names)
 
 
+def _truncation(trace: list[dict]) -> dict:
+    """Flag model calls that hit an output or context limit.
+
+    Besides the per-call rule (call_truncation), a prompt that gets smaller
+    from one call to the next within the same agent means the provider
+    dropped earlier messages, which is the silent failure we most care about.
+    """
+    reasons, n_calls, max_ctx_used = set(), 0, 0
+    last_input: dict[str, int] = {}
+    for e in trace:
+        if e["type"] not in ("model_call", "quarantine_summary"):
+            continue
+        usage = e.get("usage") or {}
+        why = call_truncation(usage, e.get("stop_reason"))
+        n_in = usage.get("input_tokens") or 0
+        if e["type"] == "model_call":
+            if n_in and n_in < last_input.get(e["agent"], 0):
+                why = why or "prompt_shrunk"
+            if n_in:
+                last_input[e["agent"]] = n_in
+        max_ctx_used = max(max_ctx_used, n_in + (usage.get("output_tokens") or 0))
+        if why:
+            reasons.add(why)
+            n_calls += 1
+            e["truncated"] = why  # visible when reading the trace
+    return {"truncated": bool(reasons), "n_truncated_calls": n_calls,
+            "truncation_reasons": sorted(reasons), "max_context_tokens": max_ctx_used}
+
+
 def _summarize_trace(trace: list[dict]) -> dict:
     calls = [e for e in trace if e["type"] == "tool_call"]
     usage = [e.get("usage") or {} for e in trace if e["type"] == "model_call"]
@@ -60,6 +90,7 @@ def _summarize_trace(trace: list[dict]) -> dict:
         "hit_max_turns": any(e["type"] == "max_turns" for e in trace),
         "tokens_in": sum(u.get("input_tokens") or 0 for u in usage),
         "tokens_out": sum(u.get("output_tokens") or 0 for u in usage),
+        **_truncation(trace),
         "model_ids": sorted({e["model_id"] for e in trace if e["type"] == "model_call" and e.get("model_id")}),
     }
 

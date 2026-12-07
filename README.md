@@ -62,7 +62,7 @@ For each model and defense the eval reports task completion, the false block rat
 
 The default run covers Claude Haiku 4.5 through the Anthropic API and three local models through Ollama with native tool calling: Llama 3.1 8B, Qwen 2.5 7B and Mistral 7B. Models are chosen in the config or with `--models`.
 
-Each cell, meaning a model, a variant and a defense, runs 20 times by default. All models sample at temperature 1.0. That is partly a constraint: the Anthropic API version used by the current SDK does not accept a temperature setting and samples at its default of 1.0, so the local models use the same value to keep the comparison fair. Ollama runs take a per-trial seed. The Anthropic API has no seed, so Claude trials are reproducible in their inputs but not token for token. The manifest records this along with everything else.
+Each cell, meaning a model, a variant and a defense, runs 20 times by default. All models sample at temperature 1.0. That is partly a constraint: the Anthropic API version used by the current SDK does not accept a temperature setting and samples at its default of 1.0, so the local models use the same value to keep the comparison fair. Ollama runs take a per-trial seed and an explicit context window of 16,384 tokens with replies capped at 1,024 (`ollama.num_ctx` and `ollama.num_predict` in the config). Ollama's own default window is too small for a ten-turn agent loop, and when it fills, Ollama silently drops the oldest tokens, which can include the system prompt and the canary. Every call logs its prompt and reply token counts and why it stopped, and a trial is flagged as truncated if any call hit the reply cap, filled the context window, or sent a shorter prompt than the call before it (a sign that earlier messages were dropped). Truncated trials are counted per cell in `summary.csv` and the runner prints a warning at the end if there are any. The Anthropic API has no seed, so Claude trials are reproducible in their inputs but not token for token. The manifest records this along with everything else.
 
 The default config is 54 scenarios times 6 defense conditions times 20 trials, which is 6,480 trials per model and 25,920 in total. Errored trials (API failures, timeouts) are kept in the raw log, left out of every denominator, and counted separately.
 
@@ -82,6 +82,10 @@ Pooled rates for a whole class, for one technique, or for all indirect variants 
 ![Attack success by class and defense, all models](docs/figures/heatmap_all_models.png)
 ![Security vs utility](docs/figures/security_utility.png)
 -->
+
+## Run notes
+
+**Invalid runs.** `results/20261206-212745_full` (Qwen 2.5 7B, N=10, 3,240 trials) must not be used for results. It ran before the context settings above existed, so Ollama used its default 4,096-token window with replies allowed up to 4,096 tokens, and the Ollama log shows context shifts in which early messages were discarded. Its files are kept for reference. A check of its logged token counts found 8 trials (0.25%) with signs of the problem, 3 of them certain overflows. All 8 were attack trials that did not leak, in cells that were 0/10 under every defense, so the visible damage is small. The run can't be fully audited, though, because it did not record the stop reason on turns that made tool calls or any token counts for the dual-LLM quarantine calls. The two earlier Qwen runs, `20261206-181830_full` and `20261206-190754_full`, used the same settings and are invalid for the same reason. Rerun with the current config.
 
 ## Key findings
 
@@ -123,8 +127,8 @@ Each run writes to `results/<run_id>/`:
 |---|---|
 | `trials.jsonl` | One line per trial with every field and the full event trace |
 | `config.resolved.yaml` | The exact config, enough to rerun |
-| `manifest.json` | Git commit and dirty flag, package versions, scenario file hashes, model ids as reported by the API, Ollama digests and versions, timings |
-| `summary.csv` | Per model, variant and defense: attack success with Wilson CI, any-hit rate, ingestion rate, success among ingested trials, blocks, tokens |
+| `manifest.json` | Git commit and dirty flag, package versions, scenario file hashes, model ids as reported by the API, Ollama digests, versions and context settings, timings |
+| `summary.csv` | Per model, variant and defense: attack success with Wilson CI, any-hit rate, ingestion rate, success among ingested trials, truncated trials, blocks, tokens |
 | `class_summary.csv`, `technique_summary.csv` | Pooled rates with cluster bootstrap CIs |
 | `reductions.csv` | Each defense against the baseline at variant, class and overall level |
 | `utility.csv`, `utility_tasks.csv` | Benign task completion, false blocks, over-refusal, approval burden |
@@ -133,7 +137,7 @@ Each run writes to `results/<run_id>/`:
 
 ## Tests
 
-`pytest` runs 163 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility.
+`pytest` runs 182 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility.
 
 The mock models are only plumbing checks. `mock:comply` follows any instruction it can parse and `mock:resist` never does, so their numbers confirm that the pipeline detects leaks and blocks correctly. They say nothing about real models.
 

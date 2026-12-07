@@ -22,6 +22,16 @@ server:
   host: 127.0.0.1
   port: 5055
 
+# Ollama's default context (4096 on many builds) is too small for a 10-turn agent
+# loop: when it fills, Ollama silently drops the oldest tokens, system prompt and
+# canary included. num_predict caps each reply so a runaway generation can't fill
+# the window. Any model entry below can override either, e.g.
+#   - {spec: ollama:qwen2.5:7b, concurrency: 1, num_ctx: 32768}
+# Trials that still hit a limit are flagged (n_truncated in summary.csv).
+ollama:
+  num_ctx: 16384
+  num_predict: 1024
+
 models:
   - spec: haiku              # anthropic:claude-haiku-4-5
     concurrency: 4

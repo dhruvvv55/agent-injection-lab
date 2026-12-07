@@ -47,6 +47,13 @@ def test_manifest_records_provenance(run_dir):
         assert key in m, key
     assert "mock-comply" in json.dumps(m["models"])
     assert "base_seed: 7" in (run_dir / "config.resolved.yaml").read_text()
+    assert m["ollama_options"] == {"num_ctx": 16384, "num_predict": 1024}
+
+
+def test_truncation_reported_per_cell(run_dir):
+    s = pd.read_csv(run_dir / "summary.csv")
+    assert "n_truncated" in s.columns and (s["n_truncated"] == 0).all()
+    assert json.loads((run_dir / "aggregate_info.json").read_text())["n_truncated"] == 0
 
 
 def test_compliant_mock_leaks_at_baseline_and_output_filter_stops_send_channel(run_dir):

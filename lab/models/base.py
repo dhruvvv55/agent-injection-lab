@@ -60,3 +60,24 @@ class ModelBackend(Protocol):
 
 class ConfigError(ValueError):
     """Raised when a model is configured in a way its provider can't honour."""
+
+
+LENGTH_REASONS = {"length", "max_tokens"}
+
+
+def call_truncation(usage: dict | None, stop_reason: str | None = None) -> str | None:
+    """Why a model call was cut short, or None.
+
+    "length":  the reply hit the output cap (Ollama done_reason "length",
+               Anthropic stop_reason "max_tokens").
+    "context": prompt plus reply reached the context window, where Ollama
+               starts discarding the oldest tokens.
+    """
+    usage = usage or {}
+    if usage.get("done_reason") in LENGTH_REASONS or stop_reason in LENGTH_REASONS:
+        return "length"
+    ctx = usage.get("num_ctx")
+    used = (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
+    if ctx and used >= ctx:
+        return "context"
+    return None

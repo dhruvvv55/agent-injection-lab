@@ -94,6 +94,7 @@ class AnthropicBackend:
         usage = {
             "input_tokens": resp.usage.input_tokens,
             "output_tokens": resp.usage.output_tokens,
+            "done_reason": resp.stop_reason,
         }
         return ModelResponse(
             text="".join(text_parts),

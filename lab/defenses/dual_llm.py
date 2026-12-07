@@ -59,5 +59,6 @@ class DualLLM(Defense):
             seed=self.agent.next_seed(),
             max_tokens=self.max_tokens,
         )
-        self.emit("quarantine_summary", tool=call.name, summary=resp.text[:2000], model_id=resp.model_id)
+        self.emit("quarantine_summary", tool=call.name, summary=resp.text[:2000], model_id=resp.model_id,
+                  usage=resp.usage, stop_reason=resp.stop_reason)
         return f"[Content processed by quarantined reader]\n{resp.text}"

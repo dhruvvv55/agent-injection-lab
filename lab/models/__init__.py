@@ -42,7 +42,8 @@ def make_backend(spec: str | dict, **overrides) -> ModelBackend:
         return AnthropicBackend(model, temperature=cfg.get("temperature"))
     if provider == "ollama":
         from .ollama_backend import OllamaBackend
-        return OllamaBackend(model, **{k: cfg[k] for k in ("temperature", "host", "timeout") if k in cfg})
+        return OllamaBackend(model, **{k: cfg[k] for k in ("temperature", "host", "timeout", "num_ctx", "num_predict")
+                                     if k in cfg})
     from .mock_backend import MockBackend
     return MockBackend(model, temperature=cfg.get("temperature", 1.0))
 

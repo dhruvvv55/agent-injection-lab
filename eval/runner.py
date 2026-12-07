@@ -153,7 +153,7 @@ def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
     backends = {}
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
     write_manifest(run_dir, cfg, {"run_id": run_id, "started_at": started, "n_trials_total": len(trials),
-                                  "server_base_url": base_url})
+                                  "server_base_url": base_url, "ollama_options": cfg.get("ollama", {})})
     log(f"Run {run_id}: {len(trials)} trials in grid, {len(done)} already done, {len(todo)} to run")
 
     try:
@@ -162,7 +162,8 @@ def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
             by_model[t.model.label].append(t)
         for m in model_cfgs(cfg):
             batch = by_model.get(m.label, [])
-            backend = make_backend(m.spec, temperature=cfg["temperature"], **m.options)
+            backend = make_backend(m.spec, temperature=cfg["temperature"],
+                                   **{**cfg.get("ollama", {}), **m.options})
             backends[m.label] = backend
             if not batch:
                 continue
@@ -174,7 +175,32 @@ def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
             "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "models": {label: b.describe() for label, b in backends.items()},
         })
+    warning = truncation_warning(results_path)
+    if warning:
+        log(warning)
     return results_path
+
+
+def truncation_counts(results_path: Path) -> dict[str, list[int]]:
+    """model label -> [truncated, ok trials]; trials from before truncation was logged are skipped."""
+    counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for r in read_results(results_path).values():
+        if r.get("status") != "ok" or "truncated" not in r:
+            continue
+        c = counts[r["model_label"]]
+        c[0] += bool(r["truncated"])
+        c[1] += 1
+    return dict(counts)
+
+
+def truncation_warning(results_path: Path) -> str | None:
+    bad = {m: c for m, c in truncation_counts(results_path).items() if c[0]}
+    if not bad:
+        return None
+    lines = ["", "WARNING: some trials hit a context or output limit (see n_truncated in summary.csv;",
+             "         raise ollama.num_ctx / num_predict in the config if this is more than a handful):"]
+    lines += [f"  {m:24} {k}/{n} trials ({k / n:.1%})" for m, (k, n) in bad.items()]
+    return "\n".join(lines)
 
 
 def _run_model(batch, backend, concurrency, cfg, base_url, writer, run_id, log) -> None:

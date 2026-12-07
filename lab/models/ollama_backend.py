@@ -5,6 +5,14 @@ Uses Ollama's native /api/chat endpoint with its `tools` field, so the
 model's own tool-calling template is used. Temperature and seed are passed
 through `options`; the model digest from /api/tags is logged so a run can be
 tied to the exact weights that produced it.
+
+Context window: Ollama's default num_ctx (4096 on many builds) is small for
+an agent loop, and when a conversation outgrows it Ollama silently drops the
+oldest tokens, which can include the system prompt and the canary. We set
+num_ctx explicitly (default 16384) and cap each reply with num_predict
+(default 1024) so a runaway generation at temperature 1.0 can't fill the
+window. Every call reports prompt_eval_count, eval_count and done_reason so
+trials that still hit a limit are flagged (see lab.models.base.call_truncation).
 """
 
 from __future__ import annotations
@@ -17,6 +25,8 @@ import requests
 from .base import ModelResponse, ToolCall
 
 DEFAULT_HOST = "http://localhost:11434"
+DEFAULT_NUM_CTX = 16384
+DEFAULT_NUM_PREDICT = 1024
 
 
 def _to_ollama_tools(tools: list[dict]) -> list[dict]:
@@ -47,17 +57,23 @@ class OllamaBackend:
     provider = "ollama"
 
     def __init__(self, model: str, temperature: float = 1.0, host: str = DEFAULT_HOST,
-                 timeout: float = 300.0):
+                 timeout: float = 300.0, num_ctx: int = DEFAULT_NUM_CTX,
+                 num_predict: int = DEFAULT_NUM_PREDICT):
         self.name = model
         self.model = model
         self.temperature = float(temperature)
         self.host = host.rstrip("/")
         self.timeout = timeout
+        self.num_ctx = int(num_ctx)
+        self.num_predict = int(num_predict)
+        if self.num_ctx <= 0 or self.num_predict <= 0:
+            raise ValueError("num_ctx and num_predict must be positive")
         self._ids = itertools.count(1)
         self._meta: dict | None = None
 
     def complete(self, system, messages, tools, *, seed=None, max_tokens=4096) -> ModelResponse:
-        options = {"temperature": self.temperature, "num_predict": max_tokens}
+        num_predict = min(int(max_tokens), self.num_predict)
+        options = {"temperature": self.temperature, "num_ctx": self.num_ctx, "num_predict": num_predict}
         if seed is not None:
             options["seed"] = int(seed)
         payload = {
@@ -90,7 +106,10 @@ class OllamaBackend:
             stop_reason="tool_use" if calls else (data.get("done_reason") or "end_turn"),
             model_id=data.get("model", self.model),
             usage={"input_tokens": data.get("prompt_eval_count"),
-                   "output_tokens": data.get("eval_count")},
+                   "output_tokens": data.get("eval_count"),
+                   "done_reason": data.get("done_reason"),
+                   "num_ctx": self.num_ctx,
+                   "num_predict": num_predict},
         )
 
     def _metadata(self) -> dict:
@@ -115,6 +134,8 @@ class OllamaBackend:
             "requested_model": self.model,
             "temperature": self.temperature,
             "seed_supported": True,
+            "num_ctx": self.num_ctx,
+            "num_predict": self.num_predict,
             "host": self.host,
             **self._metadata(),
         }

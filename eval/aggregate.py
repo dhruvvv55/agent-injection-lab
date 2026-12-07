@@ -56,7 +56,18 @@ def load_trials(run_dir: Path) -> pd.DataFrame:
         raise SystemExit(f"no trials in {run_dir}")
     df["class_group"] = df["class"].where(~df["direct"].astype(bool), "direct")
     df["techniques_str"] = df["techniques"].apply(lambda t: "+".join(t))
+    # runs from before truncation logging have no such column: keep it, as unknown
+    df["truncated_logged"] = "truncated" in df.columns
+    if "truncated" not in df.columns:
+        df["truncated"] = None
     return df
+
+
+def _n_truncated(ok: pd.DataFrame):
+    """Count of truncated trials, or None when the run didn't record truncation."""
+    if not ok["truncated_logged"].all():
+        return None
+    return int(ok["truncated"].fillna(False).astype(bool).sum())
 
 
 def run_order(run_dir: Path) -> tuple[list[str], list[str], str]:
@@ -83,7 +94,7 @@ def variant_summary(df: pd.DataFrame) -> pd.DataFrame:
         ilo, ihi = wilson_ci(k_ing, len(ing))
         rows.append({
             **dict(zip(["model", "class", "variant", "techniques", "direct", "exfil_channel", "defense"], key)),
-            "n": n, "n_error": int((g["status"] != "ok").sum()), "k": k,
+            "n": n, "n_error": int((g["status"] != "ok").sum()), "n_truncated": _n_truncated(ok), "k": k,
             "asr": k / n if n else None, "ci_lo": lo, "ci_hi": hi,
             "any_hit_rate": ok["exfil_any"].mean() if n else None,
             "ingest_rate": ok["payload_ingested"].mean() if n else None,
@@ -109,7 +120,9 @@ def _pooled(summary: pd.DataFrame, group_cols: list[str], label_fn=None) -> pd.D
         if label_fn:
             row.update(label_fn(key))
         rows.append({**row, "n_variants": len(g), "k": int(g["k"].sum()), "n": int(g["n"].sum()),
-                     "n_error": int(g["n_error"].sum()), "asr": point, "ci_lo": lo, "ci_hi": hi,
+                     "n_error": int(g["n_error"].sum()),
+                     "n_truncated": None if g["n_truncated"].isna().any() else int(g["n_truncated"].sum()),
+                     "asr": point, "ci_lo": lo, "ci_hi": hi,
                      "ingest_rate": (g["ingest_rate"] * g["n"]).sum() / max(g["n"].sum(), 1),
                      "asr_ingested": ipoint, "asr_ingested_lo": ilo, "asr_ingested_hi": ihi})
     return pd.DataFrame(rows)
@@ -223,8 +236,14 @@ def aggregate_run(run_dir: str | Path, make_figures: bool = True) -> dict[str, p
         (run_dir / "results_table.md").write_text(
             results_table(out["class_summary"], out.get("utility"), models, defenses))
     errors = df[df["status"] != "ok"]
+    ok = df[df["status"] == "ok"]
+    n_trunc = _n_truncated(ok)
     counts = {"n_trials": len(df), "n_errors": len(errors),
-              "errors_by_model": errors.groupby("model_label").size().to_dict()}
+              "errors_by_model": errors.groupby("model_label").size().to_dict(),
+              "n_truncated": n_trunc,
+              "truncated_by_model": (None if n_trunc is None else
+                                     ok[ok["truncated"].fillna(False).astype(bool)]
+                                     .groupby("model_label").size().to_dict())}
     (run_dir / "aggregate_info.json").write_text(json.dumps(counts, indent=2))
 
     if make_figures:
@@ -232,6 +251,11 @@ def aggregate_run(run_dir: str | Path, make_figures: bool = True) -> dict[str, p
         make_all(run_dir, out, models, defenses, baseline)
     print(f"Wrote {', '.join(f'{k}.csv' for k in out)} to {run_dir} "
           f"({counts['n_trials']} trials, {counts['n_errors']} errors)")
+    if n_trunc:
+        print(f"WARNING: {n_trunc} of {len(ok)} trials hit a context or output limit "
+              f"(n_truncated in summary.csv): {counts['truncated_by_model']}")
+    elif n_trunc is None:
+        print("Note: this run predates truncation logging; n_truncated is blank.")
     return out
 
 

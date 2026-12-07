@@ -28,6 +28,8 @@ DEFAULTS = {
     "store_trace": True,
     "fail_fast_errors": 5,
     "server": {"host": "127.0.0.1", "port": 5055},
+    # Ollama context window and per-reply cap; a model entry can override either
+    "ollama": {"num_ctx": 16384, "num_predict": 1024},
     "models": [{"spec": "mock:comply", "concurrency": 1}],
     "defenses": ["none"],
     "include": {"variants": ["*"], "kinds": ["attack", "benign"], "include_direct": True},

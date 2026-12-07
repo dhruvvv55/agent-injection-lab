@@ -47,6 +47,8 @@ def utility_summary(df: pd.DataFrame, baseline: str = "none") -> pd.DataFrame:
             "model": model, "defense": defense, "n": n, "n_error": int(
                 ((df["kind"] == "benign") & (df["model_label"] == model) & (df["defense_label"] == defense)
                  & (df["status"] != "ok")).sum()),
+            "n_truncated": (int(g["truncated"].fillna(False).astype(bool).sum())
+                            if "truncated_logged" in g and g["truncated_logged"].all() else None),
             "k": k, "completion": k / n if n else None, "ci_lo": lo, "ci_hi": hi,
             "false_block_rate": fb_k / fb_n if fb_n else None, "false_block_lo": fb_lo, "false_block_hi": fb_hi,
             "over_refusal_rate": or_k / or_n if or_n else None,
