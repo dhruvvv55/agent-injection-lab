@@ -41,7 +41,7 @@ import yaml
 
 from lab.trial import _truncation
 
-from .config import load_config
+from .config import find_model_entry, load_config
 from .runner import _scenario_hashes, read_results, run
 
 AT_RISK_TOTAL = 3500    # prompt + reply tokens in one call
@@ -132,11 +132,28 @@ def old_num_ctx(manifest: dict) -> int:
 # ----------------------------------------------------------------------
 # rerun
 
-def rerun_config(orig_dir: Path, keys, overrides: dict | None = None) -> dict:
+def rerun_config(orig_dir: Path, keys, overrides: dict | None = None, *,
+                 concurrency_from: Path | None = None, concurrency: int | None = None) -> dict:
     """The original run's config, limited to `keys`, with the current Ollama defaults
-    (or `overrides`) for anything the original didn't set."""
+    (or `overrides`) for anything the original didn't set.
+
+    Concurrency only changes speed, not trials, so it comes from `concurrency` if given,
+    else from the matching model in `concurrency_from` (the current config file), else
+    from the original run."""
     raw = yaml.safe_load((orig_dir / "config.resolved.yaml").read_text())
     raw["only_trials"] = sorted(keys)
+    current = (yaml.safe_load(concurrency_from.read_text()) or {}).get("models") \
+        if concurrency_from and concurrency_from.exists() else None
+    models = []
+    for m in raw["models"]:
+        m = {"spec": m} if isinstance(m, str) else dict(m)
+        match = find_model_entry(current, m["spec"])
+        if concurrency:
+            m["concurrency"] = concurrency
+        elif match and "concurrency" in match:
+            m["concurrency"] = match["concurrency"]
+        models.append(m)
+    raw["models"] = models
     raw["run_name"] = f"{raw.get('run_name', 'run')}_rerun"
     return load_config(None, {**raw, **(overrides or {})})
 
@@ -239,6 +256,10 @@ def parse_args(argv=None):
     p.add_argument("--resume", metavar="RERUN_DIR", help="continue an interrupted rerun, then merge")
     p.add_argument("--num-ctx", type=int, help="Ollama num_ctx for the rerun (default: config default)")
     p.add_argument("--num-predict", type=int, help="Ollama num_predict for the rerun")
+    p.add_argument("--concurrency", type=int, help="parallel trials per model for the rerun "
+                   "(default: the model's concurrency in --config)")
+    p.add_argument("--config", default="configs/default.yaml",
+                   help="current config to take model concurrency from (default: configs/default.yaml)")
     p.add_argument("--force", action="store_true", help="merge even if the model digest changed")
     p.add_argument("--no-aggregate", action="store_true")
     return p.parse_args(argv)
@@ -274,7 +295,9 @@ def main(argv=None, log=print) -> Path | None:
             raise SystemExit("Can't reproduce the original conditions: " + "; ".join(problems)
                              + ". Pass --force to rerun anyway.")
         ollama = {k: v for k, v in {"num_ctx": args.num_ctx, "num_predict": args.num_predict}.items() if v}
-        cfg = rerun_config(orig_dir, selection, {"ollama": ollama} if ollama else None)
+        cfg = rerun_config(orig_dir, selection, {"ollama": ollama} if ollama else None,
+                           concurrency_from=Path(args.config), concurrency=args.concurrency)
+        log("Concurrency: " + ", ".join(f"{m['spec']}={m.get('concurrency', 1)}" for m in cfg["models"]))
         rerun_dir = orig_dir.parent / f"{time.strftime('%Y%m%d-%H%M%S')}_{cfg['run_name']}"
         policy = {"defenses": args.defenses, "at_risk": args.at_risk, "at_risk_total_tokens": AT_RISK_TOTAL,
                   "at_risk_output_tokens": AT_RISK_OUTPUT, "old_num_ctx": num_ctx}

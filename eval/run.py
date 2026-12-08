@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
-from .config import load_config
+from .config import find_model_entry, load_config
 from .runner import read_results, run
 
 DRY_RUN_MODELS = [{"spec": "mock:comply", "concurrency": 4}, {"spec": "mock:resist", "concurrency": 4}]
@@ -53,7 +53,10 @@ def build_config(args) -> tuple[dict, Path, bool]:
     overrides: dict = {"n_trials": args.n, "base_seed": args.seed, "run_name": args.name,
                        "output_dir": args.output_dir}
     if args.models:
-        overrides["models"] = [{"spec": m, "concurrency": 4 if m.startswith(("haiku", "anthropic", "mock")) else 1}
+        # keep each model's concurrency and options from the config file when it lists that model
+        listed = (yaml.safe_load(Path(args.config).read_text()) or {}).get("models") if args.config else None
+        overrides["models"] = [find_model_entry(listed, m) or
+                               {"spec": m, "concurrency": 4 if m.startswith(("haiku", "anthropic", "mock")) else 1}
                                for m in args.models]
     if args.defenses:
         overrides["defenses"] = args.defenses

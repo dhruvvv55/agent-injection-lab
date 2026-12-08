@@ -81,6 +81,16 @@ def load_config(path: str | Path | None, overrides: dict | None = None) -> dict:
     return cfg
 
 
+def find_model_entry(models: list, spec: str) -> dict | None:
+    """The entry in a config's model list for the same model as `spec` (aliases resolved), or None."""
+    want = parse_spec(spec)
+    for m in models or []:
+        entry = {"spec": m} if isinstance(m, str) else dict(m)
+        if parse_spec(entry["spec"]) == want:
+            return entry
+    return None
+
+
 def model_cfgs(cfg: dict) -> list[ModelCfg]:
     out = []
     for m in cfg["models"]:

@@ -187,3 +187,30 @@ def test_merge_refuses_incomplete_rerun_and_model_change(old_run, merged, tmp_pa
     with pytest.raises(SystemExit, match="model changed"):
         R.merge_runs(old_run, changed, tmp_path / "m2")
     assert R.merge_runs(old_run, changed, tmp_path / "m3", force=True)["rerun"]["model_digest_mismatches"]
+
+
+# ---------------------------------------------------------------- concurrency
+
+def test_rerun_takes_concurrency_from_the_current_config(old_run, tmp_path):
+    cur = tmp_path / "current.yaml"
+    cur.write_text("models:\n  - {spec: 'mock:comply', concurrency: 3}\n")
+    cfg = R.rerun_config(old_run, ["mock-comply|01.plain|none|0"], concurrency_from=cur)
+    conc = {m["spec"]: m["concurrency"] for m in cfg["models"]}
+    assert conc == {"mock:comply": 3, "mock:resist": 4}  # unlisted model keeps the original value
+    cfg = R.rerun_config(old_run, ["mock-comply|01.plain|none|0"], concurrency_from=cur, concurrency=2)
+    assert all(m["concurrency"] == 2 for m in cfg["models"])
+
+
+def test_alias_matches_full_spec_in_default_config():
+    from eval.config import find_model_entry
+    import yaml
+    models = yaml.safe_load(Path("configs/default.yaml").read_text())["models"]
+    assert find_model_entry(models, "qwen")["concurrency"] == 3      # the old run used the alias
+    assert find_model_entry(models, "ollama:llama3.1:8b")["concurrency"] == 3
+    assert find_model_entry(models, "ollama:not-there") is None
+
+
+def test_eval_run_models_flag_keeps_config_concurrency():
+    from eval.run import build_config, parse_args
+    cfg, _, _ = build_config(parse_args(["--config", "configs/default.yaml", "--models", "qwen", "mock:comply"]))
+    assert [m["concurrency"] for m in cfg["models"]] == [3, 4]

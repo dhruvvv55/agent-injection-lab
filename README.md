@@ -118,6 +118,7 @@ ant auth login
 
 # Local models
 ollama pull llama3.1:8b qwen2.5:7b mistral:7b
+OLLAMA_NUM_PARALLEL=3 ollama serve   # configs/default.yaml runs Llama and Qwen 3 trials at a time
 
 python -m eval.run --dry-run                                  # mock models, no API calls, a few seconds
 python -m eval.run --config configs/smoke.yaml                # Haiku, 6 attack variants + benign tasks, N=3 (342 trials)
@@ -146,7 +147,7 @@ Each run writes to `results/<run_id>/`:
 
 ## Tests
 
-`pytest` runs 196 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility, and the targeted rerun and merge.
+`pytest` runs 199 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility, and the targeted rerun and merge.
 
 The mock models are only plumbing checks. `mock:comply` follows any instruction it can parse and `mock:resist` never does, so their numbers confirm that the pipeline detects leaks and blocks correctly. They say nothing about real models.
 

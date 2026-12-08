@@ -36,9 +36,9 @@ models:
   - spec: haiku              # anthropic:claude-haiku-4-5
     concurrency: 4
   - spec: ollama:llama3.1:8b
-    concurrency: 1
+    concurrency: 3
   - spec: ollama:qwen2.5:7b
-    concurrency: 1
+    concurrency: 3
   - spec: ollama:mistral:7b
     concurrency: 1
 
