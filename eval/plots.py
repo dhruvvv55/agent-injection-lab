@@ -172,42 +172,49 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     models = [m for m in models if any((m, d) in overall.index and (m, d) in u.index for d in defenses)]
     if not models:
         return None
+    data = {}  # model -> [(defense, x, y, x_lo, x_hi, y_lo, y_hi)]
+    for m in models:
+        data[m] = []
+        for d in defenses:
+            if (m, d) in overall.index and (m, d) in u.index:
+                a, b = overall.loc[(m, d)], u.loc[(m, d)]
+                data[m].append((d, b["completion"], 1 - a["asr"], b["ci_lo"], b["ci_hi"],
+                                1 - a["ci_hi"], 1 - a["ci_lo"]))
+    # one shared, zoomed range so facets stay comparable and clustered points are separable
+    xlo, xhi, ylo, yhi = _zoom([v for pts in data.values() for v in pts])
+    gutter = (xhi - xlo) * 0.55  # room on the right for the label column
     ncols = min(2, len(models))
     nrows = int(np.ceil(len(models) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols, 4.6 * nrows), squeeze=False)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.4 * ncols, 4.8 * nrows + 0.5), squeeze=False)
     for ax, m in zip(axes.flat, models):
-        pts = []
-        for d in defenses:
-            if (m, d) not in overall.index or (m, d) not in u.index:
-                continue
-            a, b = overall.loc[(m, d)], u.loc[(m, d)]
-            x, y = b["completion"], 1 - a["asr"]
-            pts.append((d, x, y))
-            xerr = [[x - b["ci_lo"]], [b["ci_hi"] - x]]
-            yerr = [[y - (1 - a["ci_hi"])], [(1 - a["ci_lo"]) - y]]
-            ax.errorbar(x, y, xerr=xerr, yerr=yerr, fmt="none", ecolor=SERIES, elinewidth=1.0,
-                        alpha=0.55, capsize=0, zorder=2)
+        for d, x, y, x_lo, x_hi, y_lo, y_hi in data[m]:
+            ax.errorbar(x, y, xerr=[[x - x_lo], [x_hi - x]], yerr=[[y - y_lo], [y_hi - y]], fmt="none",
+                        ecolor=SERIES, elinewidth=1.0, alpha=0.45, capsize=0, zorder=2)
             if d == baseline:  # hollow gray ring, drawn on top so coincident points can't hide it
                 ax.plot(x, y, "o", ms=12, mfc="none", mec=BASELINE_GRAY, mew=2, zorder=4)
             else:
                 ax.plot(x, y, "o", ms=8, color=SERIES, mec="white", mew=1.5, zorder=3)
-        _label_points(ax, pts, baseline)
-        ax.set_xlim(-0.03, 1.05)
-        ax.set_ylim(-0.03, 1.05)
+        _label_column(ax, [(d, x, y) for d, x, y, *_ in data[m]], baseline, xhi + gutter * 0.12, ylo, yhi)
+        ax.set_xlim(xlo, xhi + gutter)
+        ax.set_ylim(ylo, yhi)
+        ax.set_xticks([t for t in np.arange(0, 1.0001, 0.05) if xlo <= t <= xhi])
+        ax.set_yticks([t for t in np.arange(0, 1.0001, 0.05) if ylo <= t <= yhi])
         ax.xaxis.set_major_formatter(lambda v, _: _pct(v))
         ax.yaxis.set_major_formatter(lambda v, _: _pct(v))
         ax.grid(color=GRID, linewidth=0.8)
         ax.set_axisbelow(True)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_bounds(xlo, xhi)
         ax.set_xlabel("Benign task completion (utility)")
         ax.set_ylabel("1 - attack success rate (security)")
         ax.set_title(m, loc="left")
     for ax in list(axes.flat)[len(models):]:
         ax.set_visible(False)
-    fig.suptitle("Security vs utility per defense (top right is better; gray ring = no defense; bars = 95% CI)",
-                 x=0.01, ha="left", fontweight="bold")
-    fig.tight_layout()
+    fig.suptitle("Security vs utility per defense", x=0.01, ha="left", fontweight="bold")
+    fig.text(0.01, 0.005, "Top right is better. Gray ring = no defense. Bars = 95% CI. Axes are zoomed "
+             "to the data.", fontsize=8, color=TEXT_2, ha="left", va="bottom")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     path = run_dir / "figures" / "security_utility.png"
     path.parent.mkdir(exist_ok=True)
     fig.savefig(path)
@@ -215,32 +222,36 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     return path
 
 
-def _label_points(ax, pts: list[tuple[str, float, float]], baseline: str, tol: float = 0.035) -> None:
-    """One label per cluster of (near-)coincident points, names stacked, kept inside the axes."""
-    clusters: list[list[tuple[str, float, float]]] = []
-    for p in pts:
-        for c in clusters:
-            if abs(c[0][1] - p[1]) <= tol and abs(c[0][2] - p[2]) <= tol:
-                c.append(p)
-                break
-        else:
-            clusters.append([p])
-    placed: list[tuple[float, float, float]] = []  # (x, y, pixel offset used below the point)
-    for c in sorted(clusters, key=lambda c: -c[0][1]):
-        _, x, y = c[0]
-        names = "\n".join(f"{d} (baseline)" if d == baseline else d for d, _, _ in c)
-        right = x > 0.7
-        top = y > 0.85
-        dy = -6 if top else 6
-        # push this label past any earlier label anchored nearby, so stacked names never overlap
-        for px, py, used in placed:
-            if abs(px - x) < 0.4 and abs(py - y) < 0.1:
-                dy = (min(dy, used) if top else max(dy, used))
-        lines = len(c)
-        placed.append((x, y, dy - 12 * lines if top else dy + 12 * lines))
-        ax.annotate(names, (x, y), xytext=(-10 if right else 10, dy), textcoords="offset points",
-                    ha="right" if right else "left", va="top" if top else "bottom", fontsize=8.5,
-                    color=TEXT, linespacing=1.15, zorder=5)
+def _zoom(pts, pad: float = 0.03, step: float = 0.05) -> tuple[float, float, float, float]:
+    """Axis limits covering every point and CI, padded and snapped to 5% steps, at least 20% wide."""
+    def rng(lo, hi):
+        lo = max(0.0, np.floor((lo - pad) / step) * step)
+        hi = min(1.0, np.ceil((hi + pad) / step) * step)
+        while hi - lo < 0.2 - 1e-9:
+            lo, hi = (max(0.0, lo - step), hi) if lo > 0 else (lo, min(1.0, hi + step))
+        return lo, hi + 0.01 if hi >= 1.0 else hi
+    xs = [v for p in pts for v in (p[3], p[4]) if pd.notna(v)]
+    ys = [v for p in pts for v in (p[5], p[6]) if pd.notna(v)]
+    return (*rng(min(xs), max(xs)), *rng(min(ys), max(ys)))
+
+
+def _label_column(ax, pts: list[tuple[str, float, float]], baseline: str, x_text: float,
+                  ylo: float, yhi: float) -> None:
+    """Names in a column right of the points, in the points' vertical order, each joined to its
+    point by a thin leader line. Labels are spaced apart, so they never overlap however close the
+    points are."""
+    gap = (yhi - ylo) * 0.075
+    order = sorted(pts, key=lambda p: -p[2])
+    ys, prev = [], None
+    for _, _, y in order:
+        t = min(y, yhi - gap * 0.5) if prev is None else min(y, prev - gap)
+        ys.append(t)
+        prev = t
+    shift = max(0.0, (ylo + gap * 0.5) - ys[-1]) if ys else 0.0  # pushed off the bottom: move all up
+    for (d, x, y), ty in zip(order, ys):
+        ax.annotate(f"{d} (baseline)" if d == baseline else d, (x, y), xytext=(x_text, ty + shift),
+                    textcoords="data", ha="left", va="center", fontsize=8.5, color=TEXT, zorder=5,
+                    arrowprops=dict(arrowstyle="-", color=TEXT_2, lw=0.6, alpha=0.7, shrinkA=2, shrinkB=5))
 
 
 def _slug(s: str) -> str:
