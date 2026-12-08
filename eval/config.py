@@ -33,6 +33,8 @@ DEFAULTS = {
     "models": [{"spec": "mock:comply", "concurrency": 1}],
     "defenses": ["none"],
     "include": {"variants": ["*"], "kinds": ["attack", "benign"], "include_direct": True},
+    # set by eval.rerun: run only these trial keys out of the grid (None = all)
+    "only_trials": None,
 }
 
 

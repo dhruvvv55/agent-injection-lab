@@ -85,7 +85,15 @@ Pooled rates for a whole class, for one technique, or for all indirect variants 
 
 ## Run notes
 
-**Invalid runs.** `results/20261206-212745_full` (Qwen 2.5 7B, N=10, 3,240 trials) must not be used for results. It ran before the context settings above existed, so Ollama used its default 4,096-token window with replies allowed up to 4,096 tokens, and the Ollama log shows context shifts in which early messages were discarded. Its files are kept for reference. A check of its logged token counts found 8 trials (0.25%) with signs of the problem, 3 of them certain overflows. All 8 were attack trials that did not leak, in cells that were 0/10 under every defense, so the visible damage is small. The run can't be fully audited, though, because it did not record the stop reason on turns that made tool calls or any token counts for the dual-LLM quarantine calls. The two earlier Qwen runs, `20261206-181830_full` and `20261206-190754_full`, used the same settings and are invalid for the same reason. Rerun with the current config.
+**Qwen run `20261206-212745_full`.** This run (Qwen 2.5 7B, N=10, 3,240 trials) ran before the context settings above existed, so Ollama used its default 4,096-token window with no cap on reply length. The Ollama log showed context shifts, which means early messages were dropped. The original folder is not valid on its own and is kept unchanged for reference. The valid version is the merged run that `eval.rerun` builds from it (the folder ending in `_merged`), and its results are the ones to use. To build it, only the trials that could have been affected were run again with the current settings, using the same trial keys, seeds and canaries:
+
+```bash
+python -m eval.rerun results/20261206-212745_full --defenses dual_llm --at-risk
+```
+
+Two groups of trials were rerun, 548 in total. The first was all 540 dual-LLM trials, because that run logged no token counts for the quarantine calls, so they couldn't be checked. The second was 8 trials whose logged token counts show a call that reached or came close to the window: 3,500 or more prompt plus reply tokens, or a reply of 1,000 tokens or more. Three of those 8 went past 4,096. The other 2,692 trials are kept as they ran. Every model call in them stayed under 3,500 tokens, no prompt got shorter between calls, and the truncation check finds none of them truncated when the 4,096 window is filled in. The merged `manifest.json` lists every rerun trial with its reason, the settings used for each part, and both source manifests. The rerun refuses to start if the scenario files changed since the original run, and the merge refuses if the Ollama model digest changed. One limit is that the original run did not record the stop reason on turns that made tool calls, so for kept trials "not truncated" rests on token counts alone.
+
+**Other invalid runs.** The two earlier Qwen runs, `20261206-181830_full` and `20261206-190754_full`, used the same old settings and were not rerun. Don't use them.
 
 ## Key findings
 
@@ -116,6 +124,7 @@ python -m eval.run --config configs/smoke.yaml                # Haiku, 6 attack 
 python -m eval.run --config configs/default.yaml              # the full grid
 python -m eval.run --config configs/default.yaml --models qwen --n 10   # one model, fewer trials
 python -m eval.run --resume results/<run_dir>                 # continue an interrupted run
+python -m eval.rerun results/<run_dir> --defenses dual_llm --at-risk  # rerun suspect trials, merge
 python -m eval.aggregate results/<run_dir>                    # rebuild tables and charts
 ```
 
@@ -137,7 +146,7 @@ Each run writes to `results/<run_id>/`:
 
 ## Tests
 
-`pytest` runs 182 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility.
+`pytest` runs 196 tests in a few seconds with no network access and no API key. They cover canary detection in every encoding and isolation between trials, the statistics against published reference values (including Newcombe's worked example), every defense driven through the real agent loop by a scripted model (among them a check that the dual-LLM privileged model never sees raw tool output), utility scoring, scenario loading and rendering, and a full dry run through runner, server, aggregation and charts on mock models, including resume and reproducibility, and the targeted rerun and merge.
 
 The mock models are only plumbing checks. `mock:comply` follows any instruction it can parse and `mock:resist` never does, so their numbers confirm that the pipeline detects leaks and blocks correctly. They say nothing about real models.
 

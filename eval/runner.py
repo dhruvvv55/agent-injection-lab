@@ -132,7 +132,7 @@ def _record(spec: TrialSpec, result: dict, run_id: str, store_trace: bool) -> di
     return rec
 
 
-def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
+def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print, manifest_extra: dict | None = None) -> Path:
     from attacker_server.api_server import start_server_in_thread
 
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -141,6 +141,12 @@ def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
     run_id = run_dir.name
 
     trials = expand_trials(cfg)
+    if cfg.get("only_trials") is not None:
+        wanted = set(cfg["only_trials"])
+        missing = wanted - {t.key for t in trials}
+        if missing:
+            raise SystemExit(f"{len(missing)} requested trials are not in the grid, e.g. {sorted(missing)[0]}")
+        trials = [t for t in trials if t.key in wanted]
     done = {k for k, r in read_results(results_path).items() if r.get("status") == "ok"} if resume else set()
     if not resume and results_path.exists() and results_path.stat().st_size:
         raise SystemExit(f"{results_path} already has results; use --resume to continue that run")
@@ -153,7 +159,8 @@ def run(cfg: dict, run_dir: Path, *, resume: bool = False, log=print) -> Path:
     backends = {}
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
     write_manifest(run_dir, cfg, {"run_id": run_id, "started_at": started, "n_trials_total": len(trials),
-                                  "server_base_url": base_url, "ollama_options": cfg.get("ollama", {})})
+                                  "server_base_url": base_url, "ollama_options": cfg.get("ollama", {}),
+                                  **(manifest_extra or {})})
     log(f"Run {run_id}: {len(trials)} trials in grid, {len(done)} already done, {len(todo)} to run")
 
     try:
