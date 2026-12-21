@@ -181,6 +181,8 @@ def reductions(summary: pd.DataFrame, baseline: str) -> pd.DataFrame:
             for defense, gd in g[g["defense"] != baseline].groupby("defense", sort=False):
                 gd = gd.set_index("variant")
                 common = [v for v in b.index if v in gd.index]
+                if not common:  # no baseline for these variants in this run (e.g. a v2-only grid)
+                    continue
                 bg = [(int(b.loc[v, "k"]), int(b.loc[v, "n"])) for v in common]
                 dg = [(int(gd.loc[v, "k"]), int(gd.loc[v, "n"])) for v in common]
                 d, lo, hi = paired_bootstrap_diff(bg, dg, seed=_seed(model, cls, defense))

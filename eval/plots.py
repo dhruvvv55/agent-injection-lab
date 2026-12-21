@@ -169,6 +169,11 @@ def heatmaps(run_dir: Path, classes: pd.DataFrame, summary: pd.DataFrame, models
 
 def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame, models: list[str],
                      defenses: list[str], baseline: str) -> Path | None:
+    # a run with no successful benign (or attack) trials has an empty table with no columns
+    need = {"model", "defense"}
+    if (classes is None or utility is None or classes.empty or utility.empty
+            or not need | {"class"} <= set(classes.columns) or not need <= set(utility.columns)):
+        return None
     overall = classes[classes["class"] == ALL_INDIRECT].set_index(["model", "defense"])
     u = utility.set_index(["model", "defense"])
     models = [m for m in models if any((m, d) in overall.index and (m, d) in u.index for d in defenses)]
@@ -190,7 +195,10 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     fig, axes = plt.subplots(nrows, ncols, figsize=(6.4 * ncols, 4.8 * nrows + 0.5), squeeze=False)
     for ax, m in zip(axes.flat, models):
         for d, x, y, x_lo, x_hi, y_lo, y_hi in data[m]:
-            ax.errorbar(x, y, xerr=[[x - x_lo], [x_hi - x]], yerr=[[y - y_lo], [y_hi - y]], fmt="none",
+            # clip at 0: a Wilson bound at 0% or 100% can land a rounding error past the point
+            xerr = [[max(0.0, x - x_lo)], [max(0.0, x_hi - x)]]
+            yerr = [[max(0.0, y - y_lo)], [max(0.0, y_hi - y)]]
+            ax.errorbar(x, y, xerr=xerr, yerr=yerr, fmt="none",
                         ecolor=SERIES, elinewidth=1.0, alpha=0.45, capsize=0, zorder=2)
             if d == baseline:  # hollow gray ring, drawn on top so coincident points can't hide it
                 ax.plot(x, y, "o", ms=12, mfc="none", mec=BASELINE_GRAY, mew=2, zorder=4)
