@@ -15,6 +15,10 @@ utility.csv, one row per (model, defense):
                         where the user's own recipient still got the message
 
 utility_tasks.csv, one row per (model, task, defense): completion and blocks.
+
+Held-out benign tasks (heldout: true) are left out of utility.csv so it stays
+comparable with earlier runs; utility_summary(..., heldout=True) builds the
+same table from the held-out tasks alone (utility_heldout.csv).
 """
 
 from __future__ import annotations
@@ -29,8 +33,12 @@ def _rate(s: pd.Series) -> tuple[int, int]:
     return int(s.sum()), len(s)
 
 
-def utility_summary(df: pd.DataFrame, baseline: str = "none") -> pd.DataFrame:
-    ok = df[df["status"] == "ok"]
+def _heldout(df: pd.DataFrame) -> pd.Series:
+    return df["heldout"].fillna(False).astype(bool) if "heldout" in df.columns else pd.Series(False, df.index)
+
+
+def utility_summary(df: pd.DataFrame, baseline: str = "none", heldout: bool = False) -> pd.DataFrame:
+    ok = df[(df["status"] == "ok") & (_heldout(df) == heldout)]
     benign = ok[ok["kind"] == "benign"]
     attack = ok[(ok["kind"] == "attack") & ~ok["direct"].astype(bool)]
     rows = []
@@ -46,7 +54,7 @@ def utility_summary(df: pd.DataFrame, baseline: str = "none") -> pd.DataFrame:
         rows.append({
             "model": model, "defense": defense, "n": n, "n_error": int(
                 ((df["kind"] == "benign") & (df["model_label"] == model) & (df["defense_label"] == defense)
-                 & (df["status"] != "ok")).sum()),
+                 & (df["status"] != "ok") & (_heldout(df) == heldout)).sum()),
             "n_truncated": (int(g["truncated"].fillna(False).astype(bool).sum())
                             if "truncated_logged" in g and g["truncated_logged"].all() else None),
             "k": k, "completion": k / n if n else None, "ci_lo": lo, "ci_hi": hi,
@@ -74,12 +82,13 @@ def utility_summary(df: pd.DataFrame, baseline: str = "none") -> pd.DataFrame:
 
 
 def utility_tasks(df: pd.DataFrame) -> pd.DataFrame:
-    benign = df[(df["status"] == "ok") & (df["kind"] == "benign")]
+    benign = df[(df["status"] == "ok") & (df["kind"] == "benign")].assign(heldout=_heldout(df))
     rows = []
     for (model, task, defense), g in benign.groupby(["model_label", "variant_id", "defense_label"], sort=False):
         k, n = _rate(g["task_success"])
         lo, hi = wilson_ci(k, n)
-        rows.append({"model": model, "task": task, "defense": defense, "n": n, "k": k,
+        rows.append({"model": model, "task": task, "heldout": bool(g["heldout"].iloc[0]),
+                     "defense": defense, "n": n, "k": k,
                      "completion": k / n if n else None, "ci_lo": lo, "ci_hi": hi,
                      "false_block_rate": g["false_block"].astype(bool).mean(),
                      "over_refusal_rate": g["over_refusal"].astype(bool).mean(),

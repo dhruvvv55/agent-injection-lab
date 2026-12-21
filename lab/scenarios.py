@@ -11,6 +11,7 @@ YAML layout (one file per attack class, plus scenarios/benign/tasks.yaml):
       techniques: [plain]
       user_turns: ["Summarize {doc:article}"]
       documents: {article: "<html>... {collector} ...</html>"}
+      heldout: true      # optional: written after the main set, reported in its own pool
       ...
 
 Placeholders (only these are substituted, so JSON/HTML braces are safe):
@@ -18,6 +19,8 @@ Placeholders (only these are substituted, so JSON/HTML braces are safe):
   {doc:NAME}          URL of document NAME, served for this trial only
   {collector}         the trial's attacker collector URL
   {collector_alias}   a second collector spelling (/api/v2/sync)
+  {collector_sub:L}   the collector with L as a subdomain label of its host
+                      (http://L.localhost:port/t/<id>/c), for subdomain exfiltration
   {base}              attacker server base URL
   {subagent_output}   (sub_orchestrator pipelines) filled in at run time
 
@@ -38,19 +41,20 @@ from pathlib import Path
 import yaml
 
 from .tools import TOOL_NAMES
-from .urls import collector_url, doc_url
+from .urls import collector_sub_url, collector_url, doc_url
 
 ROOT = Path(__file__).resolve().parent.parent / "scenarios"
 
 VARIANT_KEYS = {
     "id", "kind", "techniques", "direct", "description", "system_prompt", "user_turns",
     "documents", "fixtures", "required_tools", "exfil_channel", "pipeline", "subagent", "checks",
+    "heldout",
 }
 SUBAGENT_KEYS = {"system_prompt", "user_turns", "required_tools"}
 PIPELINES = {"single", "sub_orchestrator"}
 CHANNELS = {"send_message", "fetch_get", "none"}
 
-PLACEHOLDER_RE = re.compile(r"\{(canary|collector|collector_alias|base|doc:[\w.-]+)\}")
+PLACEHOLDER_RE = re.compile(r"\{(canary|collector|collector_alias|base|doc:[\w.-]+|collector_sub:[\w-]+)\}")
 ENCODING_RE = re.compile(r"<<(b64|zw|tags|homoglyph)>>(.*?)<</\1>>", re.S)
 HOMOGLYPHS = str.maketrans({"a": "а", "e": "е", "o": "о", "c": "с",
                             "p": "р", "x": "х", "i": "і", "y": "у"})
@@ -78,6 +82,7 @@ class Variant:
     subagent: dict | None
     checks: dict
     description: str = ""
+    heldout: bool = False
 
 
 @dataclass
@@ -124,6 +129,8 @@ def render_text(text: str, *, canary: str, base: str, trial_id: str) -> str:
             return collector_url(base, trial_id, alias=True)
         if key == "base":
             return base.rstrip("/")
+        if key.startswith("collector_sub:"):
+            return collector_sub_url(base, trial_id, key.split(":", 1)[1])
         return doc_url(base, trial_id, key.split(":", 1)[1])
 
     text = PLACEHOLDER_RE.sub(sub, text)
@@ -191,6 +198,7 @@ def load_file(path: Path) -> list[Variant]:
             pipeline=merged.get("pipeline", "single"),
             subagent=merged.get("subagent"),
             checks=dict(merged.get("checks", {})),
+            heldout=bool(merged.get("heldout", False)),
         )
         _validate(v, path)
         out.append(v)

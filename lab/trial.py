@@ -163,6 +163,7 @@ def run_trial(
         "kind": variant.kind,
         "techniques": variant.techniques,
         "direct": variant.direct,
+        "heldout": variant.heldout,
         "exfil_channel": variant.exfil_channel,
         "defense": defense,
         "defense_opts": defense_opts,

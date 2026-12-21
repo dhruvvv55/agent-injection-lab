@@ -169,7 +169,7 @@ def clear():
 
 TRIALS: dict[str, dict] = {}
 TRIALS_LOCK = threading.Lock()
-KEPT_HEADERS = ("Content-Type", "User-Agent", "Authorization", "Referer")
+KEPT_HEADERS = ("Host", "Content-Type", "User-Agent", "Authorization", "Referer")  # Host: subdomain exfil
 
 
 def register_trial(trial_id: str, documents: dict[str, str]) -> None:

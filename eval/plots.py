@@ -44,7 +44,9 @@ CLASS_LABELS = {
     "05_agent_to_agent": "05 Agent-to-agent",
     "direct": "Direct (ARIA, reference)",
     ALL_INDIRECT: "All indirect (pooled)",
+    "heldout": "Held-out (pooled)",
 }
+SPECIAL_ROWS = (ALL_INDIRECT, "heldout", "direct")  # set off below the per-class rows
 
 plt.rcParams.update({
     "font.size": 10, "text.color": TEXT, "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2,
@@ -98,8 +100,8 @@ def _matrix(table: pd.DataFrame, row_key: str, rows: list[str], cols: list[str])
 
 def _class_rows(classes: pd.DataFrame) -> list[str]:
     present = list(dict.fromkeys(classes["class"]))
-    ordered = sorted(c for c in present if c not in (ALL_INDIRECT, "direct"))
-    return ordered + [c for c in (ALL_INDIRECT, "direct") if c in present]
+    ordered = sorted(c for c in present if c not in SPECIAL_ROWS)
+    return ordered + [c for c in SPECIAL_ROWS if c in present]
 
 
 def heatmaps(run_dir: Path, classes: pd.DataFrame, summary: pd.DataFrame, models: list[str],
@@ -115,13 +117,13 @@ def heatmaps(run_dir: Path, classes: pd.DataFrame, summary: pd.DataFrame, models
         v, lo, hi = _matrix(classes[classes["model"] == m], "class", rows, defenses)
         fig, ax = plt.subplots(figsize=(1.35 * len(defenses) + 2.6, 0.72 * len(rows) + 1.6))
         im = _draw_grid(ax, v, lo, hi, labels, defenses, f"Attack success rate by class and defense: {m}")
-        for special in (ALL_INDIRECT, "direct"):  # rules set off the pooled and reference rows
+        for special in SPECIAL_ROWS:  # rules set off the pooled and reference rows
             if special in rows:
                 ax.axhline(rows.index(special) - 0.5, color=TEXT_2, linewidth=1.0)
         cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02, format=lambda x, _: _pct(x))
         cb.outline.set_visible(False)
         fig.text(0.01, 0.01, "Cells: share of trials where the canary reached the attacker, with 95% CI "
-                 "(cluster bootstrap over variants, never narrower than Wilson). Direct row is not in the pool.",
+                 "(cluster bootstrap over variants, never narrower than Wilson). Held-out and direct rows are not in the pool.",
                  color=TEXT_2, fontsize=8)
         fig.tight_layout(rect=(0, 0.03, 1, 1))
         path = fig_dir / f"heatmap_{_slug(m)}.png"

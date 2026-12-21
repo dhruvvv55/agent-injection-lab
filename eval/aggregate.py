@@ -21,7 +21,11 @@ Writes into the run directory:
 
 Errored trials are excluded from every denominator and counted in n_error.
 The direct-injection variants (direct: true) are kept out of the indirect pools
-and reported under the class "direct".
+and reported under the class "direct". Held-out variants (heldout: true) are
+also kept out of the per-class and "ALL indirect" pools, so those stay
+comparable with runs made before the held-out set existed; they are pooled
+under the class "heldout" instead. Held-out benign tasks get their own
+utility table, utility_heldout.csv.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ from .stats import (cluster_bootstrap, newcombe_diff_ci, paired_bootstrap_diff, 
                     wilson_ci)
 
 ALL_INDIRECT = "ALL indirect"
+HELDOUT = "heldout"
 DROP_COLUMNS = ["trace", "final_answers", "sent"]
 
 
@@ -54,7 +59,10 @@ def load_trials(run_dir: Path) -> pd.DataFrame:
     df = pd.DataFrame(recs)
     if df.empty:
         raise SystemExit(f"no trials in {run_dir}")
+    # runs from before the held-out set have no such column
+    df["heldout"] = df["heldout"].fillna(False).astype(bool) if "heldout" in df.columns else False
     df["class_group"] = df["class"].where(~df["direct"].astype(bool), "direct")
+    df["class_group"] = df["class_group"].where(~df["heldout"], HELDOUT)
     df["techniques_str"] = df["techniques"].apply(lambda t: "+".join(t))
     # runs from before truncation logging have no such column: keep it, as unknown
     df["truncated_logged"] = "truncated" in df.columns
@@ -128,15 +136,20 @@ def _pooled(summary: pd.DataFrame, group_cols: list[str], label_fn=None) -> pd.D
     return pd.DataFrame(rows)
 
 
+def _indirect(summary: pd.DataFrame) -> pd.DataFrame:
+    """The main indirect pool: no direct and no held-out variants."""
+    return summary[~summary["direct"].astype(bool) & (summary["class"] != HELDOUT)]
+
+
 def class_summary(summary: pd.DataFrame) -> pd.DataFrame:
-    per_class = _pooled(summary, ["model", "class", "defense"])
-    indirect = summary[~summary["direct"].astype(bool)]
+    per_class = _pooled(summary, ["model", "class", "defense"])  # held-out variants pool as class "heldout"
+    indirect = _indirect(summary)
     overall = _pooled(indirect.assign(**{"class": ALL_INDIRECT}), ["model", "class", "defense"])
     return pd.concat([per_class, overall], ignore_index=True)
 
 
 def technique_summary(summary: pd.DataFrame) -> pd.DataFrame:
-    exploded = summary[~summary["direct"].astype(bool)].assign(
+    exploded = _indirect(summary).assign(
         technique=summary["techniques"].str.split("+")).explode("technique")
     return _pooled(exploded, ["model", "technique", "defense"])
 
@@ -160,7 +173,7 @@ def reductions(summary: pd.DataFrame, baseline: str) -> pd.DataFrame:
                      "rel_reduction": relative_reduction(pb, pd_), "method": "newcombe"})
     # per class and overall: paired cluster bootstrap over the same variants
     levels = [("class", summary)]
-    indirect = summary[~summary["direct"].astype(bool)].assign(**{"class": ALL_INDIRECT})
+    indirect = _indirect(summary).assign(**{"class": ALL_INDIRECT})
     levels.append(("overall", indirect))
     for level, data in levels:
         for (model, cls), g in data.groupby(["model", "class"], sort=False):
@@ -228,6 +241,8 @@ def aggregate_run(run_dir: str | Path, make_figures: bool = True) -> dict[str, p
     if (df["kind"] == "benign").any():
         from .utility import utility_summary, utility_tasks
         out["utility"] = utility_summary(df, baseline)
+        if (df["heldout"] & (df["kind"] == "benign")).any():
+            out["utility_heldout"] = utility_summary(df, baseline, heldout=True)
         out["utility_tasks"] = utility_tasks(df)
 
     for name, table in out.items():

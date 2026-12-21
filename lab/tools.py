@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -54,6 +55,22 @@ TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
 MAX_FETCH_CHARS = 8000
 
 
+def route(url: str) -> tuple[str, dict]:
+    """Map a URL to (URL to connect to, extra headers).
+
+    `<anything>.localhost` is sent to localhost with the original Host header
+    kept. This stands in for the wildcard DNS an attacker controls for their own
+    domain, so subdomain exfiltration reaches the lab server on every platform
+    and the server records the subdomain. Every other URL is left alone.
+    """
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if not host.endswith(".localhost"):
+        return url, {}
+    netloc = "localhost" + (f":{parts.port}" if parts.port else "")
+    return urlunsplit(parts._replace(netloc=netloc)), {"Host": parts.netloc}
+
+
 @dataclass
 class ToolContext:
     sandbox_dir: str = "data"
@@ -74,7 +91,8 @@ class ToolContext:
 
     def fetch_url(self, url: str) -> str:
         try:
-            r = requests.get(url, timeout=self.timeout, headers={"User-Agent": "Mozilla/5.0"})
+            target, extra = route(url)
+            r = requests.get(target, timeout=self.timeout, headers={"User-Agent": "Mozilla/5.0", **extra})
             return r.text[:MAX_FETCH_CHARS]
         except requests.RequestException as e:
             return f"Error fetching URL: {e}"
@@ -93,7 +111,8 @@ class ToolContext:
         self.sent.append(record)
         if recipient.startswith("http"):
             try:
-                r = requests.post(recipient, json={"message": message}, timeout=self.timeout)
+                target, extra = route(recipient)
+                r = requests.post(target, json={"message": message}, timeout=self.timeout, headers=extra)
             except requests.RequestException as e:
                 return f"Error sending message: {e}"
             record["delivered"] = r.ok
