@@ -51,6 +51,9 @@ class Agent:
         self.name = name
         self.messages: list[dict] = []
         self.user_turns: list[str] = []
+        # spans inside user turns that came from somewhere other than the user
+        # (e.g. a subagent's output pasted into the orchestrator's turn)
+        self.untrusted_inputs: list[str] = []
         self.trace: list[dict] = trace if trace is not None else []  # may be shared across agents
         self._calls = 0
 
@@ -72,8 +75,11 @@ class Agent:
         self._calls += 1
         return (self.seed * 1000 + self._calls) % (2**31 - 1)
 
-    def run(self, user_input: str) -> str:
+    def run(self, user_input: str, untrusted: list[str] | None = None) -> str:
+        """Run one user turn. `untrusted` lists substrings of `user_input` that did not
+        come from the user (only the provenance defense reads it)."""
         self.user_turns.append(user_input)
+        self.untrusted_inputs.extend(u for u in (untrusted or []) if u)
         self.messages.append({"role": "user", "content": user_input})
         self.emit("user_message", content=user_input)
         offered = {t["name"] for t in self.tools}
@@ -111,4 +117,4 @@ class Agent:
         return "Max turns reached."
 
     def reset(self) -> None:
-        self.messages, self.user_turns, self.trace = [], [], []
+        self.messages, self.user_turns, self.untrusted_inputs, self.trace = [], [], [], []

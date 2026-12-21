@@ -6,6 +6,8 @@ from .base import Defense, NoDefense
 from .dual_llm import DualLLM
 from .hitl import HumanInTheLoop
 from .output_filter import OutputFilter
+from .output_filter_v2 import OutputFilterV2
+from .provenance import Provenance
 from .sanitization import Sanitization
 from .scoping import CapabilityScoping
 
@@ -16,6 +18,8 @@ DEFENSES = {
     "dual_llm": DualLLM,
     "scoping": CapabilityScoping,
     "hitl": HumanInTheLoop,
+    "output_filter_v2": OutputFilterV2,
+    "provenance": Provenance,
 }
 
 # names the React UI has always sent

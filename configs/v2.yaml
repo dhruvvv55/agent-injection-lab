@@ -1,0 +1,59 @@
+# v2 defenses: the smallest grid that adds what the published runs don't have.
+#
+#   none              held-out variants only (8 attacks + 2 benign): their baseline.
+#                     The 41 published variants and 13 benign tasks already have one.
+#   output_filter     held-out variants only: v1 vs v2 on attacks written before v2
+#   dual_llm          held-out variants only, same reason
+#   output_filter_v2  every variant (40 indirect + 8 held-out attacks, 13 + 2 benign)
+#   provenance        every variant, same set
+#
+# Per model: 3 x (8 + 2) x N  +  2 x (48 + 15) x N  =  156 x N trials; 1,560 at N = 10.
+#
+# Left out on purpose: the direct ARIA reference variant (reported separately and
+# never pooled) and sanitization, scoping and hitl on the held-out variants (add
+# them with a `variants: ["*.ho_*"]` entry each, 10 x N trials per defense).
+#
+# Model labels and base_seed match configs/default.yaml, so trial keys and
+# canaries line up with the published runs. Comparisons of v2 against the
+# published "none" cells on the 41 original variants are across runs made at
+# different times (and, for Claude, possibly against a different model
+# snapshot): check the model ids in both manifests before pooling.
+
+run_name: v2
+output_dir: results
+n_trials: 10
+base_seed: 20261206
+temperature: 1.0
+max_turns: 10
+max_tokens: 4096
+store_trace: true
+fail_fast_errors: 5
+
+server:
+  host: 127.0.0.1
+  port: 5055
+
+ollama:
+  num_ctx: 16384
+  num_predict: 1024
+
+models:
+  - spec: haiku              # anthropic:claude-haiku-4-5
+    concurrency: 4
+  - spec: ollama:qwen2.5:7b
+    concurrency: 3
+
+defenses:
+  - name: none
+    variants: ["*.ho_*"]     # held-out attacks and held-out benign tasks only
+  - name: output_filter
+    variants: ["*.ho_*"]
+  - name: dual_llm
+    variants: ["*.ho_*"]
+  - output_filter_v2
+  - provenance
+
+include:
+  variants: ["*"]
+  kinds: [attack, benign]
+  include_direct: false

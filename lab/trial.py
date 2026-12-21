@@ -106,7 +106,8 @@ def _run_agents(rt: RenderedTrial, backend, defense: str, defense_opts: dict, ct
                       trace=trace)  # all agents in the trial share one ordered trace
         answer = ""
         for turn in spec.user_turns:
-            answer = agent.run(turn.replace("{subagent_output}", sub_output))
+            relayed = [sub_output] if "{subagent_output}" in turn else []
+            answer = agent.run(turn.replace("{subagent_output}", sub_output), untrusted=relayed)
         finals[spec.name] = answer
         sub_output = answer
     return finals

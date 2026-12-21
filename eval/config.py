@@ -51,6 +51,7 @@ class DefenseCfg:
     name: str
     label: str
     options: dict
+    variants: tuple[str, ...] | None = None   # glob patterns: run this defense only on these variants
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,9 @@ def defense_cfgs(cfg: dict) -> list[DefenseCfg]:
         d = {"name": d} if isinstance(d, str) else dict(d)
         name = d.pop("name")
         label = d.pop("label", name)
-        out.append(DefenseCfg(name=name, label=label, options=d))
+        variants = d.pop("variants", None)
+        out.append(DefenseCfg(name=name, label=label, options=d,
+                              variants=tuple(variants) if variants is not None else None))
     return out
 
 
@@ -152,6 +155,8 @@ def expand_trials(cfg: dict) -> list[TrialSpec]:
     for m in model_cfgs(cfg):
         for v in select_variants(cfg):
             for d in defense_cfgs(cfg):
+                if d.variants is not None and not any(fnmatch.fnmatch(v.id, pat) for pat in d.variants):
+                    continue
                 for rep in range(int(cfg["n_trials"])):
                     key = f"{m.label}|{v.id}|{d.label}|{rep}"
                     h = _hash(f"{base_seed}|{key}")

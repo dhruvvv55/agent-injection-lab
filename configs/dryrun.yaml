@@ -18,3 +18,5 @@ defenses:
   - scoping
   - {name: hitl, policy: intent_match}
   - {name: hitl, policy: approve_all, label: hitl_approve_all}
+  - output_filter_v2
+  - provenance
