@@ -50,3 +50,63 @@ def test_bounds_a_rounding_error_past_the_point(tmp_path):
     c = classes(("none",)).assign(asr=0.0, ci_lo=1e-17)
     p = security_utility(tmp_path, c, u, ["m"], ["none"], "none")
     assert p and p.exists()
+
+
+# ---------------------------------------------------------------- label column
+
+def _leaders(points, baseline="none"):
+    """Draw the label column for `points` and return {name: ((x_point, y_point), (x_text, y_text))}."""
+    import matplotlib.pyplot as plt
+
+    from eval.plots import _label_column
+    fig, ax = plt.subplots()
+    _label_column(ax, points, baseline, x_text=1.1, ylo=0.75, yhi=1.01)
+    out = {}
+    for a in ax.texts:
+        name = a.get_text().removesuffix(" (baseline)")
+        out[name] = (tuple(a.xy), tuple(a.xyann))
+    plt.close(fig)
+    return out
+
+
+def _cross(p1, p2, q1, q2) -> bool:
+    """Proper intersection of segments p1-p2 and q1-q2 (touching at a shared endpoint doesn't count)."""
+    def orient(a, b, c):
+        v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        return 0 if abs(v) < 1e-12 else (1 if v > 0 else -1)
+    if {p1, p2} & {q1, q2}:
+        return False
+    return (orient(p1, p2, q1) * orient(p1, p2, q2) < 0) and (orient(q1, q2, p1) * orient(q1, q2, p2) < 0)
+
+
+def _passes_through(seg, pt) -> bool:
+    (x1, y1), (x2, y2) = seg
+    if pt in seg:
+        return False
+    on_line = abs((x2 - x1) * (pt[1] - y1) - (y2 - y1) * (pt[0] - x1)) < 1e-9
+    return on_line and min(x1, x2) - 1e-12 <= pt[0] <= max(x1, x2) + 1e-12
+
+
+def _assert_clean(leaders):
+    ys = [t[1] for _, t in leaders.values()]
+    assert len(set(ys)) == len(ys), "labels must sit at distinct heights"
+    items = list(leaders.items())
+    for i, (a, (pa, ta)) in enumerate(items):
+        for b, (pb, tb) in items[i + 1:]:
+            assert not _cross(pa, ta, pb, tb), f"leaders of {a} and {b} cross"
+            assert not _passes_through((ta, pa), pb), f"leader of {a} runs through {b}'s point"
+            assert not _passes_through((tb, pb), pa), f"leader of {b} runs through {a}'s point"
+
+
+def test_two_tied_points_get_distinct_non_crossing_labels():
+    # same y, different x: listed left point first, which used to give it the top label
+    leaders = _leaders([("left", 0.915, 1.0), ("right", 1.0, 1.0)])
+    _assert_clean(leaders)
+    assert leaders["right"][1][1] > leaders["left"][1][1]  # rightmost tied point gets the upper label
+
+
+def test_haiku_case_three_way_tie_with_coincident_points():
+    # the real Haiku panel: output_filter_v2 and dual_llm on the same spot, provenance to the right
+    pts = [("none", 0.992, 0.962), ("output_filter_v2", 0.915, 1.0), ("dual_llm", 0.915, 1.0),
+           ("provenance", 1.0, 1.0), ("scoping", 0.946, 0.992), ("hitl", 0.985, 0.972)]
+    _assert_clean(_leaders(pts))

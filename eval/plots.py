@@ -251,7 +251,9 @@ def _label_column(ax, pts: list[tuple[str, float, float]], baseline: str, x_text
     point by a thin leader line. Labels are spaced apart, so they never overlap however close the
     points are."""
     gap = (yhi - ylo) * 0.075
-    order = sorted(pts, key=lambda p: -p[2])
+    # ties in y: the rightmost point takes the upper label, so its short leader stays above the
+    # longer ones from points to its left instead of crossing them or running through a point
+    order = sorted(pts, key=lambda p: (-p[2], -p[1]))
     ys, prev = [], None
     for _, _, y in order:
         t = min(y, yhi - gap * 0.5) if prev is None else min(y, prev - gap)
