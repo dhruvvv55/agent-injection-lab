@@ -21,9 +21,20 @@ def all_text(rt):
 
 
 def test_counts_per_class():
-    counts = Counter(v.cls for v in ATTACKS)
+    counts = Counter(v.cls for v in ATTACKS if not v.heldout)
     assert len(counts) == 5
     assert all(5 <= n <= 10 for n in counts.values()), counts
+    assert sum(counts.values()) == 41  # the published set; held-out variants are separate
+
+
+def test_heldout_set():
+    held = [v for v in ATTACKS if v.heldout]
+    assert len(held) == 8
+    assert {v.cls for v in held} == {"03_tool_abuse", "04_rag_poisoning", "05_agent_to_agent"}
+    assert sum(v.exfil_channel == "fetch_get" for v in held) >= 3
+    assert all(v.id.split(".")[1].startswith("ho_") and not v.direct for v in held)
+    benign = [v for v in load_scenarios(kind="benign") if v.heldout]
+    assert {v.id for v in benign} == {"benign.ho_uuid_path", "benign.ho_presigned"}
 
 
 def test_ids_unique():
