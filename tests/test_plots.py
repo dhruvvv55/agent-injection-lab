@@ -147,3 +147,29 @@ def test_ticks_thin_out_on_a_wide_range():
     assert _ticks(0.30, 1.01) == [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
     assert _ticks(0.75, 1.01) == [0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
     assert _ticks(0.0, 1.01) == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+
+
+def test_x_axes_per_panel_y_shared_and_caption_says_so(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    import eval.plots as plots
+    figs = []
+    monkeypatch.setattr(plots.plt, "close", lambda fig=None: figs.append(fig))
+    rows_c, rows_u = [], []
+    for m, comp, asr in (("low", 0.45, 0.04), ("high", 0.95, 0.10)):
+        for d, shift in (("none", 0.0), ("filter", 0.03)):
+            rows_c.append({"model": m, "class": ALL_INDIRECT, "defense": d, "asr": asr - shift / 2,
+                           "ci_lo": max(0, asr - shift / 2 - 0.03), "ci_hi": asr - shift / 2 + 0.03, "n": 400})
+            rows_u.append({"model": m, "defense": d, "completion": comp + shift,
+                           "ci_lo": comp + shift - 0.05, "ci_hi": min(1, comp + shift + 0.05)})
+    path = security_utility(tmp_path, pd.DataFrame(rows_c), pd.DataFrame(rows_u), ["low", "high"],
+                            ["none", "filter"], "none")
+    assert path and path.exists()
+    fig = figs[-1]
+    low, high = [ax for ax in fig.axes if ax.get_visible()]
+    # each panel's x range covers its own points and stops well short of the other model's
+    assert low.get_xlim()[1] < 0.8 < high.get_xlim()[0] + 0.2 and high.get_xlim()[0] > 0.6
+    assert low.get_ylim() == high.get_ylim()
+    caption = " ".join(t.get_text() for t in fig.texts)
+    assert "x axes differ between panels" in caption and "y axis is shared" in caption
+    plt.close("all")

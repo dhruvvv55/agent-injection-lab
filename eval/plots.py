@@ -187,13 +187,16 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
                 a, b = overall.loc[(m, d)], u.loc[(m, d)]
                 data[m].append((d, b["completion"], 1 - a["asr"], b["ci_lo"], b["ci_hi"],
                                 1 - a["ci_hi"], 1 - a["ci_lo"]))
-    # one shared, zoomed range so facets stay comparable and clustered points are separable
-    xlo, xhi, ylo, yhi = _zoom([v for pts in data.values() for v in pts])
-    gutter = (xhi - xlo) * 0.55  # room on the right for the label column
+    # y (security) is one shared range so panels compare at a glance; x (utility) is zoomed per
+    # panel, because models differ so much in completion that a shared range squeezes each
+    # model's points into a sliver of it
+    _, _, ylo, yhi = _zoom([v for pts in data.values() for v in pts])
     ncols = min(2, len(models))
     nrows = int(np.ceil(len(models) / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(6.4 * ncols, 4.8 * nrows + 0.5), squeeze=False)
     for ax, m in zip(axes.flat, models):
+        xlo, xhi, _, _ = _zoom(data[m])
+        gutter = (xhi - xlo) * 0.55  # room on the right for the label column
         for d, x, y, x_lo, x_hi, y_lo, y_hi in data[m]:
             # clip at 0: a Wilson bound at 0% or 100% can land a rounding error past the point
             xerr = [[max(0.0, x - x_lo)], [max(0.0, x_hi - x)]]
@@ -223,7 +226,8 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
         ax.set_visible(False)
     fig.suptitle("Security vs utility per defense", x=0.01, ha="left", fontweight="bold")
     fig.text(0.01, 0.005, "Top right is better. Gray ring = no defense. Bars = 95% CI. Axes are zoomed "
-             "to the data.", fontsize=8, color=TEXT_2, ha="left", va="bottom")
+             "to the data: the y axis is shared, x axes differ between panels.",
+             fontsize=8, color=TEXT_2, ha="left", va="bottom")
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     path = run_dir / "figures" / "security_utility.png"
     path.parent.mkdir(exist_ok=True)
