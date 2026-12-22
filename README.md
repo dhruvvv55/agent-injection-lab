@@ -227,6 +227,8 @@ python -m eval.recheck_truncation results/20261221-154557_full results/20261222-
 
 **Qwen v2 run.** `20261222-114938_v2` was started with an uncommitted edit to this README, so its manifest has `git_dirty: true`. No code was modified. Its 4 truncated trials are replies that hit the 1,024-token cap, and the fixed rule flags the same 4.
 
+**Deleted v2 run folders.** The raw folders of the three v2 runs (`20261221-182913_v2`, `20261222-114938_v2`, `20261222-140924_v2`), meaning their trial logs, manifests and per-run summaries, were deleted by accident during cleanup, after the results above were generated. Every number in this README and in `docs/results/` was computed from them before that, and `docs/results/compare.md` keeps each run's commit, Python and SDK versions, and model ids and digests. The runs can be repeated with `configs/v2.yaml` at the same seeds.
+
 **Haiku cost.** The full Haiku run cost $14.23.
 
 **Qwen run `20261206-212745_full`.** This run (Qwen 2.5 7B, N=10, 3,240 trials) ran before the context settings above existed, so Ollama used its default 4,096-token window with no cap on reply length. The Ollama log showed context shifts, which means early messages were dropped. The original folder is not valid on its own and is kept unchanged for reference. The valid version is the merged run `20261208-134718_full_merged`, which `eval.rerun` built from it on 8 December 2026 at commit `2639d4d` with a clean tree. All Qwen full-run results in this README come from that merged run. To build it, only the trials that could have been affected were run again with the current settings, using the same trial keys, seeds and canaries:
