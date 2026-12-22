@@ -8,4 +8,4 @@ eval/results/
 node_modules/
 ui/dist/
 .pytest_cache/
-results/
+/results/
