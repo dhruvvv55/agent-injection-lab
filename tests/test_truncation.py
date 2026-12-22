@@ -102,9 +102,43 @@ def test_clean_trace_is_not_truncated():
     assert t == {"truncated": False, "n_truncated_calls": 0, "truncation_reasons": [], "max_context_tokens": 840}
 
 
-def test_shrinking_prompt_means_messages_were_dropped():
+def windowed(agent, n_in, n_out, ctx=16384, predict=1024):
+    c = call(agent, n_in, n_out, ctx=ctx)
+    c["usage"]["num_predict"] = predict
+    return c
+
+
+def test_unexplained_shrink_is_flagged():
+    # no num_predict logged, so nothing rules out dropped messages
     t = _truncation([call("a", 3000, 50), call("a", 1200, 40)])
     assert t["truncated"] and t["truncation_reasons"] == ["prompt_shrunk"]
+
+
+def test_template_shrink_far_from_window_is_not_flagged():
+    # Llama 3.1 renders tool definitions only while the last message is from the user,
+    # so the prompt shrinks after the first tool call with nothing dropped
+    trace = [windowed("a", 391, 34), windowed("a", 321, 50), windowed("a", 700, 60)]
+    t = _truncation(trace)
+    assert not t["truncated"] and t["n_truncated_calls"] == 0
+    assert "truncated" not in trace[1]
+
+
+def test_shrink_near_the_window_is_flagged():
+    # 15,300 + 80 is within num_predict (1,024) of 16,384: Ollama had to drop the oldest tokens
+    trace = [windowed("a", 15300, 80), windowed("a", 9000, 40)]
+    t = _truncation(trace)
+    assert t["truncation_reasons"] == ["prompt_shrunk"] and t["n_truncated_calls"] == 1
+    assert trace[1]["truncated"] == "prompt_shrunk"
+
+
+def test_shrink_just_outside_the_margin_is_not_flagged():
+    trace = [windowed("a", 15300, 59), windowed("a", 9000, 40)]  # 15,359 < 16,384 - 1,024
+    assert not _truncation(trace)["truncated"]
+
+
+def test_shrinking_call_itself_near_the_window_is_flagged():
+    trace = [windowed("a", 15000, 20), windowed("a", 14900, 500)]  # 15,400 >= 15,360
+    assert _truncation(trace)["truncation_reasons"] == ["prompt_shrunk"]
 
 
 def test_prompts_are_compared_per_agent():
@@ -152,3 +186,22 @@ def test_warning_counts_per_model_and_ignores_old_records(tmp_path):
     assert "2/10" in truncation_warning(p)
     p.write_text("\n".join(json.dumps({**r, "truncated": False}) for r in rows))
     assert truncation_warning(p) is None
+
+
+# ---------------------------------------------------------------- recheck script
+
+def test_recheck_recomputes_flags_without_touching_the_run(tmp_path):
+    from eval.recheck_truncation import recheck
+
+    stale = [windowed("agent", 391, 34), {**windowed("agent", 321, 50), "truncated": "prompt_shrunk"}]
+    rows = [{"status": "ok", "truncated": True, "truncation_reasons": ["prompt_shrunk"], "trace": stale},
+            {"status": "ok", "truncated": False, "truncation_reasons": [],
+             "trace": [windowed("agent", 15300, 80), windowed("agent", 9000, 40)]}]
+    (tmp_path / "trials.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "manifest.json").write_text(json.dumps({"models": {"llama3.1:8b": {}},
+                                                        "ollama_options": {"num_ctx": 16384}}))
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    r = recheck(tmp_path)
+    assert (r["old_truncated"], r["new_truncated"]) == (1, 1)
+    assert r["new_reasons"] == {"prompt_shrunk": 1}
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
