@@ -47,15 +47,41 @@ def _leaked_by(trace: list[dict], canary: str) -> list[str]:
     return sorted(names)
 
 
+def _near_window(usage: dict) -> bool | None:
+    """Did this call's prompt plus reply come within num_predict of num_ctx?
+    None when the call didn't log both window settings."""
+    ctx, predict = usage.get("num_ctx"), usage.get("num_predict")
+    if not ctx or not predict:
+        return None
+    used = (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
+    return used >= ctx - predict
+
+
+def _shrink_is_dropped(prev: dict, cur: dict) -> bool:
+    """A prompt got smaller from `prev` to `cur`: was something dropped?
+
+    Ollama only discards tokens when the prompt plus reply runs into num_ctx,
+    so a shrink far from the window has another cause. The common one is the
+    chat template: Llama 3.1's renders tool definitions only when the last
+    message is from the user, so the prompt drops by the size of the tool
+    list right after the first tool call. When either call didn't log its
+    window settings the shrink can't be explained, and it is flagged.
+    """
+    near = [_near_window(prev), _near_window(cur)]
+    return any(n is None or n for n in near)
+
+
 def _truncation(trace: list[dict]) -> dict:
     """Flag model calls that hit an output or context limit.
 
     Besides the per-call rule (call_truncation), a prompt that gets smaller
-    from one call to the next within the same agent means the provider
+    from one call to the next within the same agent can mean the provider
     dropped earlier messages, which is the silent failure we most care about.
+    It is flagged as prompt_shrunk only when it happened near the window or
+    can't be explained otherwise (see _shrink_is_dropped).
     """
     reasons, n_calls, max_ctx_used = set(), 0, 0
-    last_input: dict[str, int] = {}
+    last_usage: dict[str, dict] = {}
     for e in trace:
         if e["type"] not in ("model_call", "quarantine_summary"):
             continue
@@ -63,10 +89,11 @@ def _truncation(trace: list[dict]) -> dict:
         why = call_truncation(usage, e.get("stop_reason"))
         n_in = usage.get("input_tokens") or 0
         if e["type"] == "model_call":
-            if n_in and n_in < last_input.get(e["agent"], 0):
+            prev = last_usage.get(e["agent"])
+            if n_in and prev and n_in < prev["input_tokens"] and _shrink_is_dropped(prev, usage):
                 why = why or "prompt_shrunk"
             if n_in:
-                last_input[e["agent"]] = n_in
+                last_usage[e["agent"]] = usage
         max_ctx_used = max(max_ctx_used, n_in + (usage.get("output_tokens") or 0))
         if why:
             reasons.add(why)
