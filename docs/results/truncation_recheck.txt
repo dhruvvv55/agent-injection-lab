@@ -1,0 +1,12 @@
+20261208-134718_full_merged  qwen2.5:7b  ok=3240  old=1  new=1
+    old reasons {'length': 1}  new reasons {'length': 1}
+20261221-152401_full  claude-haiku-4-5  ok=3240  old=0  new=0
+    old reasons {}  new reasons {}
+20261221-154557_full  llama3.1:8b  ok=3240  old=2661  new=0
+    old reasons {'prompt_shrunk': 2661}  new reasons {}
+20261221-182913_v2  claude-haiku-4-5  ok=1560  old=0  new=0
+    old reasons {}  new reasons {}
+20261222-114938_v2  qwen2.5:7b  ok=1560  old=4  new=4
+    old reasons {'length': 4}  new reasons {'length': 4}
+20261222-140924_v2  llama3.1:8b  ok=1560  old=1432  new=1
+    old reasons {'prompt_shrunk': 1432, 'length': 1}  new reasons {'length': 1}

@@ -1,0 +1,6 @@
+{"run": "20261208-134718_full_merged", "models": ["qwen2.5:7b"], "n_ok": 3240, "n_without_old_flags": 0, "old_truncated": 1, "new_truncated": 1, "old_reasons": {"length": 1}, "new_reasons": {"length": 1}}
+{"run": "20261221-152401_full", "models": ["claude-haiku-4-5"], "n_ok": 3240, "n_without_old_flags": 0, "old_truncated": 0, "new_truncated": 0, "old_reasons": {}, "new_reasons": {}}
+{"run": "20261221-154557_full", "models": ["llama3.1:8b"], "n_ok": 3240, "n_without_old_flags": 0, "old_truncated": 2661, "new_truncated": 0, "old_reasons": {"prompt_shrunk": 2661}, "new_reasons": {}}
+{"run": "20261221-182913_v2", "models": ["claude-haiku-4-5"], "n_ok": 1560, "n_without_old_flags": 0, "old_truncated": 0, "new_truncated": 0, "old_reasons": {}, "new_reasons": {}}
+{"run": "20261222-114938_v2", "models": ["qwen2.5:7b"], "n_ok": 1560, "n_without_old_flags": 0, "old_truncated": 4, "new_truncated": 4, "old_reasons": {"length": 4}, "new_reasons": {"length": 4}}
+{"run": "20261222-140924_v2", "models": ["llama3.1:8b"], "n_ok": 1560, "n_without_old_flags": 0, "old_truncated": 1432, "new_truncated": 1, "old_reasons": {"prompt_shrunk": 1432, "length": 1}, "new_reasons": {"length": 1}}
