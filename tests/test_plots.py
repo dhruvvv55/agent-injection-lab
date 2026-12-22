@@ -54,13 +54,13 @@ def test_bounds_a_rounding_error_past_the_point(tmp_path):
 
 # ---------------------------------------------------------------- label column
 
-def _leaders(points, baseline="none"):
+def _leaders(points, baseline="none", x_text=1.1):
     """Draw the label column for `points` and return {name: ((x_point, y_point), (x_text, y_text))}."""
     import matplotlib.pyplot as plt
 
     from eval.plots import _label_column
     fig, ax = plt.subplots()
-    _label_column(ax, points, baseline, x_text=1.1, ylo=0.75, yhi=1.01)
+    _label_column(ax, points, baseline, x_text=x_text, ylo=0.75, yhi=1.01)
     out = {}
     for a in ax.texts:
         name = a.get_text().removesuffix(" (baseline)")
@@ -110,3 +110,40 @@ def test_haiku_case_three_way_tie_with_coincident_points():
     pts = [("none", 0.992, 0.962), ("output_filter_v2", 0.915, 1.0), ("dual_llm", 0.915, 1.0),
            ("provenance", 1.0, 1.0), ("scoping", 0.946, 0.992), ("hitl", 0.985, 0.972)]
     _assert_clean(_leaders(pts))
+
+
+# The six-run comparison (Qwen, Haiku and Llama, full and v2 runs): completion and 1 - ASR on the 40
+# original variants. All panels share one x range (30% to 101%), which puts the label column at
+# x = 1.057. With labels stacked in the points' vertical order, Haiku had 4 crossing pairs and
+# Llama 3.
+SIX_RUN_X_TEXT = 1.057
+
+
+def test_six_run_haiku_panel_has_no_crossing_leaders():
+    pts = [("scoping", 0.9462, 0.9925), ("dual_llm", 0.9154, 1.0), ("output_filter", 0.9, 0.97),
+           ("hitl", 0.9846, 0.9725), ("none", 0.9923, 0.9625), ("sanitization", 0.9692, 0.975),
+           ("output_filter_v2", 0.9154, 1.0), ("provenance", 1.0, 1.0)]
+    _assert_clean(_leaders(pts, x_text=SIX_RUN_X_TEXT))
+
+
+def test_six_run_llama_panel_has_no_crossing_leaders():
+    # output_filter_v2 and provenance coincide; hitl sits straight below them
+    pts = [("scoping", 0.5692, 0.9875), ("output_filter", 0.4846, 1.0), ("dual_llm", 0.4462, 0.995),
+           ("hitl", 0.4538, 0.965), ("none", 0.5, 0.9625), ("sanitization", 0.5077, 0.9625),
+           ("output_filter_v2", 0.4538, 1.0), ("provenance", 0.4538, 1.0)]
+    _assert_clean(_leaders(pts, x_text=SIX_RUN_X_TEXT))
+
+
+def test_label_slots_are_unchanged_by_the_assignment():
+    # uncrossing only decides which label goes in which slot; the slot heights stay evenly spaced
+    pts = [("a", 0.90, 0.97), ("b", 0.99, 0.96), ("c", 0.985, 0.972), ("d", 0.95, 0.99)]
+    ys = sorted(t[1] for _, t in _leaders(pts).values())
+    gaps = [round(b - a, 9) for a, b in zip(ys, ys[1:])]
+    assert len(set(gaps)) == 1
+
+
+def test_ticks_thin_out_on_a_wide_range():
+    from eval.plots import _ticks
+    assert _ticks(0.30, 1.01) == [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+    assert _ticks(0.75, 1.01) == [0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+    assert _ticks(0.0, 1.01) == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]

@@ -207,8 +207,8 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
         _label_column(ax, [(d, x, y) for d, x, y, *_ in data[m]], baseline, xhi + gutter * 0.12, ylo, yhi)
         ax.set_xlim(xlo, xhi + gutter)
         ax.set_ylim(ylo, yhi)
-        ax.set_xticks([t for t in np.arange(0, 1.0001, 0.05) if xlo <= t <= xhi])
-        ax.set_yticks([t for t in np.arange(0, 1.0001, 0.05) if ylo <= t <= yhi])
+        ax.set_xticks(_ticks(xlo, xhi))
+        ax.set_yticks(_ticks(ylo, yhi))
         ax.xaxis.set_major_formatter(lambda v, _: _pct(v))
         ax.yaxis.set_major_formatter(lambda v, _: _pct(v))
         ax.grid(color=GRID, linewidth=0.8)
@@ -232,6 +232,15 @@ def security_utility(run_dir: Path, classes: pd.DataFrame, utility: pd.DataFrame
     return path
 
 
+def _ticks(lo: float, hi: float) -> list[float]:
+    """Gridline positions: every 5% on a narrow range, 10% past 40% wide, 20% past 80% wide, so the
+    percent labels under a 6-inch panel don't run into each other."""
+    width = hi - lo
+    step = 0.05 if width <= 0.4 + 1e-9 else 0.1 if width <= 0.8 + 1e-9 else 0.2
+    n = int(round(1 / step))
+    return [round(i * step, 2) for i in range(n + 1) if lo - 1e-9 <= i * step <= hi + 1e-9]
+
+
 def _zoom(pts, pad: float = 0.03, step: float = 0.05) -> tuple[float, float, float, float]:
     """Axis limits covering every point and CI, padded and snapped to 5% steps, at least 20% wide."""
     def rng(lo, hi):
@@ -247,9 +256,9 @@ def _zoom(pts, pad: float = 0.03, step: float = 0.05) -> tuple[float, float, flo
 
 def _label_column(ax, pts: list[tuple[str, float, float]], baseline: str, x_text: float,
                   ylo: float, yhi: float) -> None:
-    """Names in a column right of the points, in the points' vertical order, each joined to its
-    point by a thin leader line. Labels are spaced apart, so they never overlap however close the
-    points are."""
+    """Names in a column right of the points, each joined to its point by a thin leader line. Labels
+    are spaced apart, so they never overlap however close the points are. They start in the points'
+    vertical order; _uncross then swaps any whose leaders would cross."""
     gap = (yhi - ylo) * 0.075
     # ties in y: the rightmost point takes the upper label, so its short leader stays above the
     # longer ones from points to its left instead of crossing them or running through a point
@@ -260,10 +269,43 @@ def _label_column(ax, pts: list[tuple[str, float, float]], baseline: str, x_text
         ys.append(t)
         prev = t
     shift = max(0.0, (ylo + gap * 0.5) - ys[-1]) if ys else 0.0  # pushed off the bottom: move all up
-    for (d, x, y), ty in zip(order, ys):
+    slots = _uncross([(x, y) for _, x, y in order], [(x_text, t + shift) for t in ys])
+    for (d, x, y), (_, ty) in zip(order, slots):
         ax.annotate(f"{d} (baseline)" if d == baseline else d, (x, y), xytext=(x_text, ty + shift),
                     textcoords="data", ha="left", va="center", fontsize=8.5, color=TEXT, zorder=5,
                     arrowprops=dict(arrowstyle="-", color=TEXT_2, lw=0.6, alpha=0.7, shrinkA=2, shrinkB=5))
+
+
+def _uncross(points: list[tuple[float, float]], slots: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Reassign label slots so no two leaders (point to slot) cross; returns the slot for each point.
+
+    Stacking labels in the points' vertical order is not enough once the labels are pushed far
+    below their points: a point to the left can then reach a lower label across a leader from a
+    point to its right. Whenever two leaders cross, swapping their slots makes the two lines
+    shorter in total (triangle inequality), so repeated swaps can't cycle and end with no crossings.
+    The slot heights themselves don't change.
+    """
+    slots = list(slots)
+    for _ in range(len(slots) ** 3 + 1):
+        pair = next(((i, j) for i in range(len(points)) for j in range(i + 1, len(points))
+                     if _segments_cross(points[i], slots[i], points[j], slots[j])), None)
+        if pair is None:
+            break
+        i, j = pair
+        slots[i], slots[j] = slots[j], slots[i]
+    return slots
+
+
+def _segments_cross(p1, p2, q1, q2) -> bool:
+    """Proper crossing of p1-p2 and q1-q2; segments that share an endpoint (coincident points) don't
+    count."""
+    if {p1, p2} & {q1, q2}:
+        return False
+
+    def orient(a, b, c):
+        v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        return 0 if abs(v) < 1e-12 else (1 if v > 0 else -1)
+    return orient(p1, p2, q1) * orient(p1, p2, q2) < 0 and orient(q1, q2, p1) * orient(q1, q2, p2) < 0
 
 
 def _slug(s: str) -> str:
