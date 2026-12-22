@@ -385,7 +385,10 @@ def test_v2_grid_is_the_smallest_that_adds_what_is_missing():
 
 def test_per_defense_variant_filter_keeps_trial_keys():
     from eval.config import expand_trials, load_config
-    full = {t.key: (t.trial_id, t.seed) for t in expand_trials(load_config("configs/default.yaml"))}
+    # the default grid with the held-out variants switched back on covers v2's held-out cells
+    cfg = load_config("configs/default.yaml")
+    cfg["include"]["include_heldout"] = True
+    full = {t.key: (t.trial_id, t.seed) for t in expand_trials(cfg)}
     v2 = expand_trials(load_config("configs/v2.yaml"))
     shared = [t for t in v2 if t.key in full]
     assert shared and all(full[t.key] == (t.trial_id, t.seed) for t in shared)

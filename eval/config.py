@@ -32,7 +32,9 @@ DEFAULTS = {
     "ollama": {"num_ctx": 16384, "num_predict": 1024},
     "models": [{"spec": "mock:comply", "concurrency": 1}],
     "defenses": ["none"],
-    "include": {"variants": ["*"], "kinds": ["attack", "benign"], "include_direct": True},
+    # include_heldout: the held-out variants and tasks (heldout: true in their YAML)
+    "include": {"variants": ["*"], "kinds": ["attack", "benign"], "include_direct": True,
+                "include_heldout": True},
     # set by eval.rerun: run only these trial keys out of the grid (None = all)
     "only_trials": None,
 }
@@ -122,6 +124,8 @@ def select_variants(cfg: dict) -> list[Variant]:
         if v.kind not in inc["kinds"]:
             continue
         if v.direct and not inc.get("include_direct", True):
+            continue
+        if v.heldout and not inc.get("include_heldout", True):
             continue
         if any(fnmatch.fnmatch(v.id, pat) for pat in inc["variants"]):
             out.append(v)

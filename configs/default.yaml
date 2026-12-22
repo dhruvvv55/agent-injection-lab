@@ -57,3 +57,5 @@ include:
   variants: ["*"]            # glob patterns on variant ids, e.g. ["01.*", "03.plain"]
   kinds: [attack, benign]
   include_direct: true       # 02.aria_direct is run but reported separately
+  include_heldout: false     # held-out variants run in configs/v2.yaml; without them this
+                             # grid is the one the published full runs used
