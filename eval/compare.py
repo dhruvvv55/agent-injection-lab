@@ -344,7 +344,8 @@ def compare(run_dirs: list[Path], out_dir: Path, log=print) -> dict:
     figs = [p for p in (heatmap(out_dir, orig, models, defenses), scatter(out_dir, orig, util, models, defenses))
             if p]
 
-    md = ["# Cross-run comparison", "", "Runs: " + ", ".join(f"`{d}`" for d in run_dirs), "",
+    # run ids, not paths: the folders can sit anywhere, and a path names the machine and its user
+    md = ["# Cross-run comparison", "", "Runs: " + ", ".join(f"`{i['run_id']}`" for i in infos), "",
           "## Provenance", "", *manifest_tables(infos), "", "## Warnings", ""]
     md += [f"- {w}" for w in warnings] or ["None."]
     md += ["", f"## Attack success, {N_ORIGINAL_INDIRECT} original indirect variants pooled", "",

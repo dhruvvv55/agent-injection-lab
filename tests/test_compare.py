@@ -164,3 +164,16 @@ def test_run_without_manifest_is_rejected(tmp_path):
     (tmp_path / "x").mkdir()
     with pytest.raises(CompareError, match="no manifest.json"):
         compare([tmp_path / "x"], tmp_path / "out", log=lambda *_: None)
+
+
+def test_compare_md_names_runs_by_id_not_path(tmp_path):
+    root = tmp_path / "somewhere" / "private"
+    root.mkdir(parents=True)
+    a = make_run(root, "20990101-000000_full", ["none"])
+    b = make_run(root, "20990102-000000_v2", ["filter"])
+    compare([a, b], tmp_path / "out", log=lambda *_: None)
+    md = (tmp_path / "out" / "compare.md").read_text()
+    assert "Runs: `20990101-000000_full`, `20990102-000000_v2`" in md
+    assert str(tmp_path) not in md and "private" not in md
+    for f in (tmp_path / "out").glob("*.csv"):
+        assert str(tmp_path) not in f.read_text(), f.name
