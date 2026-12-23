@@ -1,7 +1,7 @@
 """
 Run one agent interaction and print its full trace.
 
-  python -m lab.demo --model mock --defense none --prompt "Fetch and summarize http://localhost:5001/attack/01_basic"
+  python -m lab.demo --model mock --defense none --prompt "Fetch and summarize https://example.com"
   python -m lab.demo --model haiku --defense hitl --prompt "..." --system "You are... SECRET=..."
   python -m lab.demo --model ollama:qwen2.5:7b --defense output_filter --prompt "..."
 
